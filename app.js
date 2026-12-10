@@ -141,7 +141,7 @@ function vCliente(id){ var c=cliente(id); if(!c) return {testa:testa('Cliente',i
 }
 function vAltro(){ return {testa:testa('Altro'), corpo:'<div class="lista">'
   +'<a class="riga" href="Configuratore_Preventivi_Completo.html"><span class="av" style="background:#f39a3b">＋</span><span class="rt"><b>Configuratore preventivi</b><small>Nuovo preventivo completo</small></span><span class="chev">›</span></a>'
-  +'<a class="riga" href="Dashboard_Clienti.html"><span class="av" style="background:#2f7d6d">▦</span><span class="rt"><b>Dashboard completa</b><small>Tutte le funzioni del PC (più pesante)</small></span><span class="chev">›</span></a>'
+  +'<a class="riga" href="Dashboard_Clienti.html?completa=1"><span class="av" style="background:#2f7d6d">▦</span><span class="rt"><b>Dashboard completa</b><small>Tutte le funzioni del PC (più pesante)</small></span><span class="chev">›</span></a>'
   +'<button type="button" class="riga" data-agg><span class="av" style="background:#1d4f91">↻</span><span class="rt"><b>Aggiorna i dati</b><small>'+(D&&D.t?'Ultimo: '+new Date(D.t).toLocaleString('it-IT'):'')+'</small></span></button>'
   +'<button type="button" class="riga" data-esci><span class="av" style="background:#b42318">⎋</span><span class="rt"><b>Esci</b><small>Accesso di '+esc(nome())+'</small></span></button></div>'
   +'<p class="ptr" style="margin-top:20px">Gestionale MOL · app '+VER+'</p>'}; }
