@@ -28,6 +28,10 @@
  ],
  "shortcuts": [
   {
+   "name": "App clienti (nuova)",
+   "url": "./app.html"
+  },
+  {
    "name": "Dashboard clienti",
    "url": "./Dashboard_Clienti.html"
   },

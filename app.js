@@ -1,0 +1,214 @@
+/* Gestionale MOL · app per telefono (Stefano e Irene)
+ * Leggera: all'apertura mostra subito l'ultima copia salvata nel telefono, poi si aggiorna dallo script Gestionale.gs.
+ * Clienti e preventivi (contatti, fasi, note, PDF); i preventivi nuovi si fanno nel configuratore. */
+(function(){
+'use strict';
+var API=window.GEST_API, TK='gest_tok', NM='gest_nome', DK='gm_dati', QK='gm_coda';
+var FASI=[['richiesta','Richiesta ricevuta'],['preparato','Preventivo preparato'],['inviato','Preventivo inviato'],['accettato','Preventivo accettato'],['rilievo','Sopralluogo – rilievo esecutivo'],['acconto','Acconto pagato'],['ordine','Ordine al fornitore'],['conferma','Conferma d’ordine fornitore'],['merce','Merce arrivata'],['montprog','Montaggio programmato'],['montato','Montaggio eseguito'],['saldo','Saldo pagato'],['assistenza','Assistenza post-vendita']];
+var FI={}; FASI.forEach(function(f,i){ FI[f[0]]=i; });
+var $app=document.getElementById('app');
+var ls={ get:function(k){ try{ return JSON.parse(localStorage.getItem(k)||'null'); }catch(e){ return null; } }, set:function(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
+var tok=function(){ try{ return localStorage.getItem(TK)||''; }catch(e){ return ''; } }, nome=function(){ try{ return localStorage.getItem(NM)||''; }catch(e){ return ''; } };
+var esc=function(t){ return String(t==null?'':t).replace(/[&<>"]/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
+var eur=function(v){ return (+v||0).toLocaleString('it-IT',{style:'currency',currency:'EUR',maximumFractionDigits:0}); };
+var dIt=function(d){ if(!d) return ''; var x=new Date(String(d).length<=10?d+'T12:00:00':d); return isNaN(x)?'':x.toLocaleDateString('it-IT',{day:'numeric',month:'short',year:'numeric'}); };
+var dBreve=function(d){ var x=new Date(String(d).length<=10?d+'T12:00:00':d); if(isNaN(x)) return ''; var g=Math.round((Date.now()-x)/864e5); return g<=0?'oggi':g===1?'ieri':g<7?g+' giorni fa':g<60?Math.round(g/7)+' sett. fa':dIt(d); };
+var ini=function(n){ return String(n||'?').replace(/[^A-Za-zÀ-ÿ0-9 ]/g,' ').split(/\s+/).filter(Boolean).slice(0,2).map(function(w){ return w[0].toUpperCase(); }).join('')||'?'; };
+var COL=['#f39a3b','#2f7d6d','#1d4f91','#8a4baf','#c0392b','#3d6b2a','#b7791f','#4a5568'];
+var colore=function(s){ var h=0; String(s).split('').forEach(function(c){ h=(h*31+c.charCodeAt(0))>>>0; }); return COL[h%COL.length]; };
+var av=function(n,cls){ return '<span class="av '+(cls||'')+'" style="background:'+colore(n)+'">'+esc(ini(n))+'</span>'; };
+function toast(t,bad){ var o=document.querySelector('.toast'); if(o) o.remove(); var d=document.createElement('div'); d.className='toast'+(bad?' bad':''); d.textContent=t; document.body.appendChild(d); setTimeout(function(){ d.remove(); },3200); }
+
+/* ---------------- script ---------------- */
+function rpc(f,a,ms){ var ctl=('AbortController' in window)?new AbortController():null, tm=ctl&&ms?setTimeout(function(){ ctl.abort(); },ms):null;
+  return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({f:f,a:a||[]}),redirect:'follow',signal:ctl?ctl.signal:undefined})
+    .then(function(r){ clearTimeout(tm); if(!r.ok) throw new Error('Server non raggiungibile ('+r.status+')'); return r.json(); }, function(){ clearTimeout(tm); var e=new Error('Connessione assente'); e.rete=true; throw e; })
+    .then(function(j){ if(j&&j.ok) return j.r; var e=new Error(j&&j.errore||'Errore dal server'); e.codice=j&&j.codice; if(e.codice==='login'){ try{ localStorage.removeItem(TK); }catch(_){} } throw e; }); }
+
+/* ---------------- dati ---------------- */
+var D=ls.get(DK)||null, carico=false, online=navigator.onLine!==false;
+function cliente(id){ return D&&D.clienti.find(function(c){ return c.id===id; }); }
+function fIdx(p){ var i=-1; (p.fasi||[]).forEach(function(f){ if(f.fatto && FI[f.k]>i) i=FI[f.k]; }); return i; }
+function stato(p){ var i=fIdx(p);
+  if(p.perso) return {t:'Perso',c:'perso',g:'persi'};
+  if(p.sospeso && i<3) return {t:'Sospeso',c:'sosp',g:'aperti'};
+  if(i>=11) return {t:i>=12?'Assistenza':'Saldato',c:'f3',g:'chiusi'};
+  if(i>=4) return {t:FASI[i][1],c:'f4',g:'lavoro'};
+  if(i===3) return {t:'Accettato',c:'f3',g:'lavoro'};
+  if(i===2) return {t:'Inviato',c:'f2',g:'aperti'};
+  return {t:i===1?'Da inviare':'Richiesta',c:'f1',g:'aperti'}; }
+function dataFase(p,k){ var f=(p.fasi||[]).find(function(x){ return x.k===k&&x.fatto; }); return f&&f.data||''; }
+function tuttiPrev(){ var L=[]; (D&&D.clienti||[]).forEach(function(c){ (c.preventivi||[]).forEach(function(p){ L.push({c:c,p:p}); }); }); return L; }
+function daRicontattare(x){ var p=x.p; if(p.perso||fIdx(p)!==2) return false; var d=dataFase(p,'inviato')||p.data; return d && (Date.now()-new Date(d))/864e5>=7; }
+function ultimaAtt(c){ return [c.agg].concat((c.preventivi||[]).map(function(p){ return p.agg; })).filter(Boolean).sort().pop()||c.creato||''; }
+
+async function aggiorna(silenzioso){ if(carico||!tok()) return; carico=true; segnaStato();
+  try{ var r=await rpc('gClienti',[tok()],40000); r.t=Date.now(); D=r; ls.set(DK,D); online=true; await svuota(); if(!silenzioso) toast('✓ Aggiornato'); }
+  catch(e){ if(e.codice==='login'){ carico=false; return login(); } online=!e.rete; if(!silenzioso || !D) toast(e.rete?'Senza rete: vedi l’ultima copia salvata':e.message,true); }
+  carico=false; segnaStato(); ridisegna(); }
+function segnaStato(){ var o=document.querySelector('.stato'); var q=(ls.get(QK)||[]).length, t=carico?'Aggiorno…':!online?'Offline'+(q?' · '+q+' da inviare':''):q?q+' modifiche da inviare':'';
+  if(!t){ if(o) o.remove(); return; } if(!o){ o=document.createElement('div'); o.className='stato'; document.body.appendChild(o); } o.textContent=t; }
+
+/* modifiche: subito sul telefono, poi allo script (anche più tardi, se manca la rete) */
+function applica(c,op){ var ora=new Date().toISOString(), p=op.pid&&(c.preventivi||[]).find(function(x){ return x.id===op.pid; }); c.storico=c.storico||[];
+  if(op.t==='nota') c.storico.push({id:'loc'+Date.now(),data:ora,tipo:'nota',testo:op.testo+' ('+nome()+', dal telefono)'});
+  if(op.t==='fase'&&p){ p.fasi=p.fasi||[]; var f=p.fasi.find(function(x){ return x.k===op.k; }); if(!f){ f={k:op.k}; p.fasi.push(f); } f.fatto=!!op.fatto; if(f.fatto) f.data=f.data||ora; c.storico.push({id:'loc'+Date.now(),data:ora,tipo:'fase',testo:(op.fatto?'Fase completata: ':'Fase riaperta: ')+FASI[FI[op.k]][1]+' – preventivo '+(p.numero||'')}); }
+  if(op.t==='perso'&&p){ p.perso=!!op.val; c.storico.push({id:'loc'+Date.now(),data:ora,tipo:'fase',testo:(op.val?'Preventivo perso: ':'Preventivo riaperto: ')+(p.numero||'')+(op.motivo?' · '+op.motivo:'')}); }
+  if(op.t==='contatti'){ ['tel','email','indirizzo','cantiere'].forEach(function(k){ if(op[k]!=null) c[k]=op[k]; }); }
+  c.agg=ora; }
+function modifica(c,op){ applica(c,op); ls.set(DK,D); var Q=ls.get(QK)||[]; Q.push({id:c.id,op:op,t:Date.now()}); ls.set(QK,Q); ridisegna(); svuota().then(function(){ segnaStato(); }); }
+var inviando=false;
+async function svuota(){ if(inviando) return; inviando=true; var Q=ls.get(QK)||[];
+  try{ while(Q.length){ var x=Q[0]; try{ var c=await rpc('gModifica',[tok(),x.id,x.op],30000); Q.shift(); ls.set(QK,Q);
+        var i=D.clienti.findIndex(function(y){ return y.id===c.id; }); if(i>=0){ var rest=Q.filter(function(z){ return z.id===c.id; }); D.clienti[i]=c; rest.forEach(function(z){ applica(c,z.op); }); ls.set(DK,D); } }
+      catch(e){ if(e.rete){ online=false; break; } if(e.codice==='login'){ break; } Q.shift(); ls.set(QK,Q); toast('Modifica non salvata: '+e.message,true); } } }
+  finally{ inviando=false; segnaStato(); } }
+window.addEventListener('online',function(){ online=true; svuota(); aggiorna(true); });
+window.addEventListener('offline',function(){ online=false; segnaStato(); });
+document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible' && D && Date.now()-(D.t||0)>120000) aggiorna(true); });
+
+/* ---------------- navigazione ---------------- */
+var tab='home', pila=[], filtroP='aperti', q='', qP='';
+function vai(t){ tab=t; pila=[]; disegna('fade-in'); }
+function apri(scr){ pila.push(scr); try{ history.pushState({gm:pila.length},''); }catch(e){} disegna('push-in'); }
+function indietro(){ if(chiudiFoglio()) return; if(pila.length){ pila.pop(); disegna('pop-in'); } }
+window.addEventListener('popstate',function(){ if(document.querySelector('.sheet-bg')){ chiudiFoglio(true); return; } if(pila.length){ pila.pop(); disegna('pop-in'); } });
+var ICO={home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',cli:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 4 6"/>',prev:'<path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',altro:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'};
+var svg=function(k){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+ICO[k]+'</svg>'; };
+function barra(){ return '<nav class="nav">'+[['home','Home'],['cli','Clienti'],['piu','Nuovo'],['prev','Preventivi'],['altro','Altro']].map(function(x){
+  return x[0]==='piu'?'<button type="button" class="piu" data-nuovo><span>＋</span>Nuovo</button>':'<button type="button" data-tab="'+x[0]+'" class="'+(tab===x[0]&&!pila.length?'on':'')+'">'+svg(x[0])+x[1]+'</button>'; }).join('')+'</nav>'; }
+function disegna(anim){ var s=pila.length?pila[pila.length-1]:{t:tab}, h;
+  if(s.t==='cliente') h=vCliente(s.id); else if(s.t==='cli') h=vClienti(); else if(s.t==='prev') h=vPreventivi(); else if(s.t==='altro') h=vAltro(); else h=vHome();
+  var y=anim?0:(document.querySelector('.scr')||{}).scrollTop||0;
+  $app.innerHTML='<div class="scr '+(anim||'')+'">'+h.corpo+'</div><header class="top">'+h.testa+'</header>'+barra();
+  var sc=$app.querySelector('.scr'); sc.scrollTop=y; sc.addEventListener('scroll',function(){ $app.querySelector('.top').classList.toggle('ombra',sc.scrollTop>4); },{passive:true});
+  var inp=$app.querySelector('[data-q]'); if(inp&&inp.dataset.fuoco){ inp.focus(); try{ inp.setSelectionRange(inp.value.length,inp.value.length); }catch(e){} }
+  segnaStato(); }
+function ridisegna(){ if(!document.querySelector('.scr')) return; var a=document.activeElement, f=a&&a.matches&&a.matches('[data-q]'); disegna(''); if(f){ var i=$app.querySelector('[data-q]'); if(i){ i.focus(); try{ i.setSelectionRange(i.value.length,i.value.length); }catch(e){} } } }
+var testa=function(tit,sx,dx){ return (sx||'')+'<h1>'+tit+'</h1>'+(dx||''); };
+var ibAgg='<button type="button" class="ib" data-agg aria-label="Aggiorna">↻</button>';
+var ibInd='<button type="button" class="ib" data-indietro aria-label="Indietro">‹</button>';
+
+/* ---------------- schermate ---------------- */
+function rigaCli(c){ var P=(c.preventivi||[]), ap=P.filter(function(p){ return stato(p).g!=='persi'; }), ult=P.slice().sort(function(a,b){ return String(b.data||'').localeCompare(String(a.data||'')); })[0], st=ult&&stato(ult);
+  return '<button type="button" class="riga" data-cli="'+esc(c.id)+'">'+av(c.nome)+'<span class="rt"><b>'+esc(c.nome||'Senza nome')+'</b><small>'+esc([c.cantiere||c.indirizzo,c.tel].filter(Boolean).join(' · ')||c.codice||'')+'</small></span><span class="rd">'+(st?'<span class="pill '+st.c+'">'+esc(st.t)+'</span>':'')+'<small style="display:block;margin-top:3px">'+P.length+' prev.</small></span></button>'; }
+function rigaPrev(x){ var st=stato(x.p);
+  return '<button type="button" class="riga" data-prev="'+esc(x.c.id)+'|'+esc(x.p.id)+'">'+av(x.c.nome)+'<span class="rt"><b>'+esc(x.c.nome||'')+'</b><small>'+esc((x.p.numero||'')+' · '+dIt(x.p.data))+'</small></span><span class="rd"><b>'+eur(x.p.totale)+'</b><span class="pill '+st.c+'">'+esc(st.t)+'</span></span></button>'; }
+function vHome(){ if(!D) return {testa:testa('Gestionale'),corpo:'<div class="spin"></div><p class="vuoto">Carico clienti e preventivi…</p>'};
+  var P=tuttiPrev(), ap=P.filter(function(x){ return stato(x.p).g==='aperti'; }), ric=P.filter(daRicontattare), anno=String(new Date().getFullYear());
+  var acc=P.filter(function(x){ var d=dataFase(x.p,'accettato'); return !x.p.perso && fIdx(x.p)>=3 && String(d||x.p.data).slice(0,4)===anno; }), lav=P.filter(function(x){ return stato(x.p).g==='lavoro'; });
+  var rec=D.clienti.slice().sort(function(a,b){ return ultimaAtt(b).localeCompare(ultimaAtt(a)); }).slice(0,6);
+  var oggi=new Date().toISOString().slice(0,10), EV=(D.eventi||[]).filter(function(e){ return String(e.inizio).slice(0,10)>=oggi; }).slice(0,5);
+  var ora=new Date().getHours(), sal=ora<13?'Buongiorno':ora<18?'Buon pomeriggio':'Buonasera';
+  return {testa:testa('<img class="logo" src="logo.png" alt="Maestri Ombra Luce">','',ibAgg), corpo:
+    '<p style="margin:0 2px 14px;font-size:22px;font-weight:800">'+sal+(nome()?' '+esc(nome()):'')+'</p>'
+    +'<div class="cerca"><span>🔎</span><input data-q="home" placeholder="Cerca cliente, telefono, numero…" value=""></div>'
+    +'<div class="kpi"><button type="button" class="k ar" data-pf="aperti"><i>📝</i><b>'+ap.length+'</b><span>preventivi aperti · '+eur(ap.reduce(function(s,x){ return s+(+x.p.totale||0); },0))+'</span></button>'
+    +'<button type="button" class="k ro" data-pf="ricontattare"><i>📞</i><b>'+ric.length+'</b><span>da ricontattare (inviati da 7+ gg)</span></button>'
+    +'<button type="button" class="k ve" data-pf="lavoro"><i>✅</i><b>'+acc.length+'</b><span>accettati nel '+anno+' · '+eur(acc.reduce(function(s,x){ return s+(+x.p.totale||0); },0))+'</span></button>'
+    +'<button type="button" class="k bl" data-pf="lavoro"><i>🛠</i><b>'+lav.length+'</b><span>lavori in corso</span></button></div>'
+    +(ric.length?'<div class="sez"><h2>Da ricontattare</h2><button type="button" data-pf="ricontattare">Tutti</button></div><div class="lista">'+ric.slice(0,4).map(rigaPrev).join('')+'</div>':'')
+    +(EV.length?'<div class="sez"><h2>Prossimi appuntamenti</h2></div><div class="lista">'+EV.map(function(e){ var d=new Date(e.inizio); return '<div class="ev"><span class="d"><b>'+d.getDate()+'</b><span>'+d.toLocaleDateString('it-IT',{month:'short'})+'</span></span><span class="rt"><b>'+esc(e.titolo||'')+'</b><small>'+(e.tutto?'tutto il giorno':d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}))+(e.luogo?' · '+esc(e.luogo):'')+'</small></span>'+(e.clienteId&&cliente(e.clienteId)?'<button type="button" class="ib" style="box-shadow:none;background:#f6f4ef" data-cli="'+esc(e.clienteId)+'">›</button>':'')+'</div>'; }).join('')+'</div>':'')
+    +'<div class="sez"><h2>Clienti recenti</h2><button type="button" data-tab="cli">Tutti</button></div><div class="lista">'+rec.map(rigaCli).join('')+'</div>'
+    +'<p class="ptr" style="margin-top:16px">'+(D.t?'Aggiornato '+new Date(D.t).toLocaleString('it-IT',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'')+'</p>'};
+}
+function filtraCli(s){ s=String(s||'').toLowerCase().trim(); if(!s) return D.clienti.slice(); var n=s.replace(/\D/g,'');
+  return D.clienti.filter(function(c){ return [c.nome,c.codice,c.cantiere,c.indirizzo,c.email].concat((c.preventivi||[]).map(function(p){ return p.numero; })).join(' ').toLowerCase().indexOf(s)>=0 || (n.length>=4 && String(c.tel||'').replace(/\D/g,'').indexOf(n)>=0); }); }
+function vClienti(){ if(!D) return vHome(); var L=filtraCli(q).sort(function(a,b){ return q?String(a.nome).localeCompare(String(b.nome),'it'):ultimaAtt(b).localeCompare(ultimaAtt(a)); });
+  return {testa:testa('Clienti','',ibAgg), corpo:'<div class="cerca"><span>🔎</span><input data-q="cli" placeholder="Cerca nome, telefono, preventivo…" value="'+esc(q)+'"></div>'
+    +(L.length?'<div class="lista">'+L.slice(0,120).map(rigaCli).join('')+'</div>'+(L.length>120?'<p class="ptr" style="margin-top:10px">… altri '+(L.length-120)+': cerca per trovarli</p>':''):'<p class="vuoto">Nessun cliente trovato.</p>')};
+}
+function vPreventivi(){ if(!D) return vHome(); var P=tuttiPrev(), s=qP.toLowerCase().trim();
+  var G={aperti:function(x){ return stato(x.p).g==='aperti'; }, ricontattare:daRicontattare, lavoro:function(x){ return stato(x.p).g==='lavoro'; }, chiusi:function(x){ return stato(x.p).g==='chiusi'; }, persi:function(x){ return x.p.perso; }, tutti:function(){ return true; }};
+  var NOMI=[['aperti','Aperti'],['ricontattare','Da ricontattare'],['lavoro','In lavorazione'],['chiusi','Chiusi'],['persi','Persi'],['tutti','Tutti']];
+  var L=P.filter(G[filtroP]||G.aperti).filter(function(x){ return !s || [x.c.nome,x.p.numero,x.p.titolo].join(' ').toLowerCase().indexOf(s)>=0; }).sort(function(a,b){ return String(b.p.data||'').localeCompare(String(a.p.data||'')); });
+  var tot=L.reduce(function(t,x){ return t+(+x.p.totale||0); },0);
+  return {testa:testa('Preventivi','',ibAgg), corpo:'<div class="seg">'+NOMI.map(function(n){ return '<button type="button" data-pf="'+n[0]+'" class="'+(filtroP===n[0]?'on':'')+'">'+n[1]+'<b>'+P.filter(G[n[0]]).length+'</b></button>'; }).join('')+'</div>'
+    +'<div class="cerca"><span>🔎</span><input data-q="prev" placeholder="Cerca cliente o numero…" value="'+esc(qP)+'"></div>'
+    +(L.length?'<p class="ptr">'+L.length+' preventivi · '+eur(tot)+'</p><div class="lista">'+L.slice(0,150).map(rigaPrev).join('')+'</div>':'<p class="vuoto">Nessun preventivo in questo elenco.</p>')};
+}
+function telWa(t){ var n=String(t||'').replace(/\D/g,''); if(!n) return ''; if(n.indexOf('00')===0) n=n.slice(2); else if(n.length<=10 && n[0]==='3') n='39'+n; return n; }
+function vCliente(id){ var c=cliente(id); if(!c) return {testa:testa('Cliente',ibInd),corpo:'<p class="vuoto">Cliente non trovato.</p>'};
+  var P=(c.preventivi||[]).slice().sort(function(a,b){ return String(b.data||'').localeCompare(String(a.data||'')); }), ind=c.cantiere||c.indirizzo||'';
+  var S=(c.storico||[]).slice().reverse().slice(0,25);
+  return {testa:testa(esc(c.nome||'Cliente'),ibInd,'<button type="button" class="ib" data-modcli="'+esc(c.id)+'" aria-label="Modifica contatti">✏️</button>'), corpo:
+    '<div class="hero">'+av(c.nome)+'<h2>'+esc(c.nome||'')+'</h2><p>'+esc([c.codice,c.origine].filter(Boolean).join(' · '))+'</p>'+(ind?'<p>📍 '+esc(ind)+'</p>':'')
+    +'<div class="azioni"><a class="az '+(c.tel?'':'off')+'" href="tel:'+esc(String(c.tel||'').replace(/\s/g,''))+'"><span>📞</span>Chiama</a><a class="az '+(telWa(c.tel)?'':'off')+'" href="https://wa.me/'+telWa(c.tel)+'" target="_blank" rel="noopener"><span>💬</span>WhatsApp</a><a class="az '+(c.email?'':'off')+'" href="mailto:'+esc(c.email||'')+'"><span>✉️</span>Email</a><a class="az '+(ind?'':'off')+'" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(ind)+'" target="_blank" rel="noopener"><span>🗺</span>Mappa</a></div></div>'
+    +'<div class="sez"><h2>Preventivi ('+P.length+')</h2><button type="button" data-nuovoper="'+esc(c.id)+'">＋ Nuovo</button></div>'
+    +(P.length?P.map(function(p){ var st=stato(p), i=fIdx(p); return '<button type="button" class="pc" data-prev="'+esc(c.id)+'|'+esc(p.id)+'"><div class="r1"><b>'+esc(p.numero||'Preventivo')+'</b><span class="pill '+st.c+'">'+esc(st.t)+'</span></div><div class="tot">'+eur(p.totale)+'</div><div class="tit">'+esc(dIt(p.data)+(p.titolo?' · '+p.titolo:''))+'</div><div class="prog"><i style="width:'+(p.perso?0:Math.max(4,(i+1)/12*100))+'%"></i></div></button>'; }).join(''):'<p class="vuoto">Ancora nessun preventivo.</p>')
+    +'<div class="sez"><h2>Storico</h2><button type="button" data-nota="'+esc(c.id)+'">＋ Nota</button></div>'
+    +(S.length?'<div class="lista" style="padding:16px 14px 4px 18px"><ul class="tl">'+S.map(function(x){ return '<li class="'+(x.tipo==='fase'?'tlf':x.tipo==='nota'?'tln':'')+'"><small>'+esc(dBreve(x.data))+'</small><p>'+esc(x.testo||'')+'</p></li>'; }).join('')+'</ul></div>':'<p class="vuoto">Nessuna nota.</p>')};
+}
+function vAltro(){ return {testa:testa('Altro'), corpo:'<div class="lista">'
+  +'<a class="riga" href="Configuratore_Preventivi_Completo.html"><span class="av" style="background:#f39a3b">＋</span><span class="rt"><b>Configuratore preventivi</b><small>Nuovo preventivo completo</small></span><span class="chev">›</span></a>'
+  +'<a class="riga" href="Dashboard_Clienti.html"><span class="av" style="background:#2f7d6d">▦</span><span class="rt"><b>Dashboard completa</b><small>Tutte le funzioni del PC (più pesante)</small></span><span class="chev">›</span></a>'
+  +'<button type="button" class="riga" data-agg><span class="av" style="background:#1d4f91">↻</span><span class="rt"><b>Aggiorna i dati</b><small>'+(D&&D.t?'Ultimo: '+new Date(D.t).toLocaleString('it-IT'):'')+'</small></span></button>'
+  +'<button type="button" class="riga" data-esci><span class="av" style="background:#b42318">⎋</span><span class="rt"><b>Esci</b><small>Accesso di '+esc(nome())+'</small></span></button></div>'
+  +'<p class="ptr" style="margin-top:20px">Gestionale MOL · app '+VER+'</p>'}; }
+var VER='2026-12-10';
+
+/* ---------------- fogli dal basso ---------------- */
+function foglio(html){ chiudiFoglio(true); var bg=document.createElement('div'); bg.className='sheet-bg'; bg.innerHTML='<div class="sheet" role="dialog" aria-modal="true"><div class="grip"></div>'+html+'</div>'; document.body.appendChild(bg);
+  try{ history.pushState({gmf:1},''); }catch(e){} bg.addEventListener('click',function(e){ if(e.target===bg) chiudiFoglio(); }); return bg; }
+function chiudiFoglio(daStoria){ var bg=document.querySelector('.sheet-bg'); if(!bg) return false; var s=bg.querySelector('.sheet'); s.classList.add('via'); setTimeout(function(){ bg.remove(); },180); if(!daStoria){ try{ history.back(); }catch(e){} } return true; }
+function foglioPrev(cid,pid){ var c=cliente(cid), p=c&&(c.preventivi||[]).find(function(x){ return x.id===pid; }); if(!p) return; var st=stato(p);
+  var bg=foglio('<h3>'+esc(p.numero||'Preventivo')+' · '+eur(p.totale)+'</h3><p class="sub">'+esc(c.nome)+' · '+esc(dIt(p.data))+' · <span class="pill '+st.c+'">'+esc(st.t)+'</span></p>'
+    +(p.titolo?'<p style="margin:0 0 12px;font-size:14px">'+esc(p.titolo)+'</p>':'')
+    +((p.prodotti||[]).length?'<label class="lb">Prodotti</label>'+(p.prodotti||[]).map(function(x){ return '<div class="prod"><b>'+esc(x.titolo||'')+'</b>'+(x.sotto?'<small>'+esc(x.sotto)+'</small>':'')+'</div>'; }).join(''):'')
+    +'<label class="lb">Fasi · tocca per segnare fatto / non fatto</label><div class="fasi">'+FASI.map(function(f){ var x=(p.fasi||[]).find(function(y){ return y.k===f[0]; }), on=x&&x.fatto;
+      return '<button type="button" class="fase '+(on?'on':'')+'" data-fase="'+f[0]+'"><span class="ck">'+(on?'✓':'')+'</span><span class="ft">'+esc(f[1])+(on&&x.data?'<small>'+esc(dIt(x.data))+'</small>':'')+'</span></button>'; }).join('')+'</div>'
+    +'<div class="btns two">'+(p.pdf&&c.cartella?'<button type="button" class="btn" data-pdf>📄 Apri PDF</button>':'')+'<a class="btn" href="Configuratore_Preventivi_Completo.html#cliente='+encodeURIComponent(c.id)+'&preventivo='+encodeURIComponent(p.id)+'">✏️ Modifica</a></div>'
+    +'<div class="btns">'+(p.perso?'<button type="button" class="btn" data-perso="0">↺ Riapri il preventivo</button>':'<button type="button" class="btn red" data-perso="1">✕ Segna come perso</button>')+'</div>');
+  bg.addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b) return;
+    if(b.dataset.fase){ var x=(p.fasi||[]).find(function(y){ return y.k===b.dataset.fase; }), on=!(x&&x.fatto); modifica(c,{t:'fase',pid:p.id,k:b.dataset.fase,fatto:on}); chiudiFoglio(); setTimeout(function(){ foglioPrev(cid,pid); },230); toast(on?'✓ '+FASI[FI[b.dataset.fase]][1]:'Fase riaperta'); return; }
+    if(b.dataset.perso){ var val=b.dataset.perso==='1', mot=val?prompt('Perché è perso? (facoltativo)','')||'':''; if(val&&mot===null) return; modifica(c,{t:'perso',pid:p.id,val:val,motivo:mot}); chiudiFoglio(); toast(val?'Preventivo segnato come perso':'Preventivo riaperto'); return; }
+    if(b.dataset.pdf!==undefined) apriPdf('CLIENTI/'+c.cartella+'/'+p.pdf, b); }); }
+async function apriPdf(path,b){ var t=b.textContent; b.disabled=true; b.textContent='⏳ Scarico…';
+  try{ var x=await rpc('gLeggi',[tok(),path,0],60000), parti=[bin(x.b64)]; for(var i=1;i<x.tot;i++){ var y=await rpc('gLeggi',[tok(),path,i],60000); parti.push(bin(y.b64)); }
+    var u=URL.createObjectURL(new Blob(parti,{type:'application/pdf'})), a=document.createElement('a'); a.href=u; a.download=path.split('/').pop(); a.target='_blank'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); },60000); }
+  catch(e){ toast(e.rete?'Serve la connessione per aprire il PDF':'PDF non trovato: '+e.message,true); }
+  b.disabled=false; b.textContent=t; }
+function bin(s){ var b=atob(s), u=new Uint8Array(b.length); for(var i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }
+function foglioNota(cid){ var c=cliente(cid); var bg=foglio('<h3>Nuova nota</h3><p class="sub">'+esc(c.nome)+'</p><textarea class="in" rows="4" placeholder="es. richiamare giovedì, vuole il colore antracite…"></textarea><div class="btns"><button type="button" class="btn pri" data-ok>Salva la nota</button></div>');
+  var ta=bg.querySelector('textarea'); setTimeout(function(){ ta.focus(); },300);
+  bg.querySelector('[data-ok]').onclick=function(){ var t=ta.value.trim(); if(!t){ toast('Scrivi la nota',true); return; } modifica(c,{t:'nota',testo:t}); chiudiFoglio(); toast('✓ Nota salvata'); }; }
+function foglioContatti(cid){ var c=cliente(cid); var f=function(k,l,ty){ return '<label class="lb">'+l+'</label><input class="in" data-k="'+k+'" type="'+(ty||'text')+'" value="'+esc(c[k]||'')+'">'; };
+  var bg=foglio('<h3>Contatti</h3><p class="sub">'+esc(c.nome)+'</p>'+f('tel','Telefono','tel')+f('email','Email','email')+f('indirizzo','Indirizzo')+f('cantiere','Cantiere / luogo del lavoro')+'<div class="btns"><button type="button" class="btn pri" data-ok>Salva</button></div>');
+  bg.querySelector('[data-ok]').onclick=function(){ var op={t:'contatti'}; bg.querySelectorAll('[data-k]').forEach(function(i){ op[i.dataset.k]=i.value.trim(); }); modifica(c,op); chiudiFoglio(); toast('✓ Contatti salvati'); }; }
+function foglioNuovo(){ var bg=foglio('<h3>Nuovo</h3><p class="sub">Il preventivo si fa nel configuratore: si apre a schermo intero (la prima volta ci mette un po’ a scaricarsi).</p><div class="btns"><a class="btn pri" href="Configuratore_Preventivi_Completo.html">📝 Nuovo preventivo</a><button type="button" class="btn" data-scegli>👤 Nuovo preventivo per un cliente…</button></div>');
+  bg.querySelector('[data-scegli]').onclick=function(){ chiudiFoglio(); setTimeout(foglioScegli,230); }; }
+function foglioScegli(){ var bg=foglio('<h3>Per quale cliente?</h3><div class="cerca" style="margin-top:10px"><span>🔎</span><input class="sq" placeholder="Cerca…"></div><div class="lista sl"></div>'), L=bg.querySelector('.sl'), i=bg.querySelector('.sq');
+  var giro=function(){ L.innerHTML=filtraCli(i.value).slice(0,40).map(function(c){ return '<a class="riga" href="Configuratore_Preventivi_Completo.html#cliente='+encodeURIComponent(c.id)+'">'+av(c.nome)+'<span class="rt"><b>'+esc(c.nome)+'</b><small>'+esc(c.cantiere||c.tel||'')+'</small></span><span class="chev">›</span></a>'; }).join(''); };
+  i.oninput=giro; giro(); setTimeout(function(){ i.focus(); },300); }
+
+/* ---------------- tocchi ---------------- */
+document.addEventListener('click',function(e){ var b=e.target.closest('[data-tab],[data-cli],[data-prev],[data-pf],[data-agg],[data-indietro],[data-nuovo],[data-nuovoper],[data-nota],[data-modcli],[data-esci]'); if(!b||b.closest('.sheet')&&!b.dataset.cli) return; var d=b.dataset;
+  if(d.tab){ vai(d.tab); return; }
+  if(d.cli){ chiudiFoglio(); apri({t:'cliente',id:d.cli}); return; }
+  if(d.prev){ var k=d.prev.split('|'); foglioPrev(k[0],k[1]); return; }
+  if(d.pf){ filtroP=d.pf; if(tab!=='prev'||pila.length) vai('prev'); else ridisegna(); return; }
+  if(d.agg!==undefined){ aggiorna(false); return; }
+  if(d.indietro!==undefined){ try{ history.back(); }catch(x){ indietro(); } return; }
+  if(d.nuovo!==undefined){ foglioNuovo(); return; }
+  if(d.nuovoper){ location.href='Configuratore_Preventivi_Completo.html#cliente='+encodeURIComponent(d.nuovoper); return; }
+  if(d.nota){ foglioNota(d.nota); return; }
+  if(d.modcli){ foglioContatti(d.modcli); return; }
+  if(d.esci!==undefined){ if(confirm('Uscire dal Gestionale su questo telefono?')){ try{ localStorage.removeItem(TK); localStorage.removeItem(DK); }catch(x){} location.reload(); } } });
+var tQ=null;
+document.addEventListener('input',function(e){ var i=e.target; if(!i.dataset||!i.dataset.q) return; clearTimeout(tQ);
+  tQ=setTimeout(function(){ if(i.dataset.q==='home'){ q=i.value; if(q.trim()){ tab='cli'; pila=[]; disegna(''); var n=$app.querySelector('[data-q]'); if(n){ n.focus(); n.setSelectionRange(n.value.length,n.value.length); } } return; }
+    if(i.dataset.q==='cli') q=i.value; else qP=i.value; ridisegna(); },180); });
+
+/* ---------------- accesso ---------------- */
+function login(){ var u='stefano'; try{ u=localStorage.getItem('gest_ultimo')||u; }catch(e){}
+  $app.innerHTML='<div class="login"><img src="logo.png" alt="Maestri Ombra Luce"><form class="card"><h2>Accesso</h2><p style="margin:0;color:var(--mut)">Gestionale · solo per Stefano e Irene</p><div class="chi"><button type="button" data-u="stefano">Stefano</button><button type="button" data-u="irene">Irene</button></div><input class="in" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN" required><div class="btns"><button class="btn pri">Entra</button></div><p class="err" role="alert"></p></form></div>';
+  var f=$app.querySelector('form'), set=function(x){ u=x; f.querySelectorAll('[data-u]').forEach(function(b){ b.classList.toggle('on',b.dataset.u===u); }); }; set(u);
+  f.addEventListener('click',function(e){ var b=e.target.closest('[data-u]'); if(b) set(b.dataset.u); });
+  f.onsubmit=function(ev){ ev.preventDefault(); var bt=f.querySelector('.btn.pri'), pin=f.querySelector('input').value; bt.disabled=true; bt.textContent='Controllo…'; f.querySelector('.err').textContent='';
+    rpc('gLogin',[u,pin]).then(function(r){ try{ localStorage.setItem(TK,r.token); localStorage.setItem(NM,r.nome); localStorage.setItem('gest_ultimo',u); }catch(e){} disegna('fade-in'); aggiorna(true); })
+      .catch(function(e){ f.querySelector('.err').textContent=e.message; bt.disabled=false; bt.textContent='Entra'; }); };
+  setTimeout(function(){ f.querySelector('input').focus(); },200); }
+
+if(!API){ $app.innerHTML='<p class="vuoto">Manca config.js</p>'; return; }
+if(!tok()) login(); else { disegna('fade-in'); aggiorna(true); svuota(); }
+})();
