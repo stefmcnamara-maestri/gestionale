@@ -200,6 +200,7 @@ function foglioScegli(){ var bg=foglio('<h3>Per quale cliente?</h3><div class="c
 document.addEventListener('click',function(e){ var a=e.target.closest&&e.target.closest('a[href$=".html"],a[href*=".html#"],a[href*=".html?"]'); if(!a) return;
   var cfg=/Configuratore/.test(a.getAttribute('href')), o=document.createElement('div'); o.className='apro';
   o.innerHTML='<div class="spin"></div><b>'+(cfg?'Apro il configuratore…':'Apro la dashboard completa…')+'</b><span>'+(cfg?'La prima volta si scarica (circa 20 MB): può volerci un minuto.':'Un attimo…')+'</span>'; document.body.appendChild(o); });
+function apriConf(u){ var o=document.createElement('div'); o.className='apro'; o.innerHTML='<div class="spin"></div><b>Apro il configuratore…</b><span>La prima volta si scarica (circa 20 MB): può volerci un minuto.</span>'; document.body.appendChild(o); setTimeout(function(){ location.href=u; },30); }
 window.addEventListener('pageshow',function(){ document.querySelectorAll('.apro').forEach(function(x){ x.remove(); }); });
 document.addEventListener('click',function(e){ var b=e.target.closest('[data-tab],[data-cli],[data-prev],[data-pf],[data-agg],[data-indietro],[data-nuovo],[data-nuovoper],[data-nota],[data-modcli],[data-esci]'); if(!b||b.closest('.sheet')&&!b.dataset.cli) return; var d=b.dataset;
   if(d.tab){ vai(d.tab); return; }
@@ -208,8 +209,8 @@ document.addEventListener('click',function(e){ var b=e.target.closest('[data-tab
   if(d.pf){ filtroP=d.pf; if(tab!=='prev'||pila.length) vai('prev'); else ridisegna(); return; }
   if(d.agg!==undefined){ aggiorna(false); return; }
   if(d.indietro!==undefined){ try{ history.back(); }catch(x){ indietro(); } return; }
-  if(d.nuovo!==undefined){ foglioNuovo(); return; }
-  if(d.nuovoper){ location.href='Configuratore_Preventivi_Completo.html#cliente='+encodeURIComponent(d.nuovoper); return; }
+  if(d.nuovo!==undefined){ apriConf('Configuratore_Preventivi_Completo.html#nuovo=1'); return; }
+  if(d.nuovoper){ apriConf('Configuratore_Preventivi_Completo.html#nuovo=1&cliente='+encodeURIComponent(d.nuovoper)); return; }
   if(d.nota){ foglioNota(d.nota); return; }
   if(d.modcli){ foglioContatti(d.modcli); return; }
   if(d.esci!==undefined){ if(confirm('Uscire dal Gestionale su questo telefono?')){ try{ localStorage.removeItem(TK); localStorage.removeItem(DK); }catch(x){} location.reload(); } } });

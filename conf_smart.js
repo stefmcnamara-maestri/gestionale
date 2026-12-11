@@ -1,0 +1,96 @@
+/* Configuratore in versione "smart" per il telefono (solo dentro l'app Gestionale MOL)
+ * Stesso motore e stessi prezzi del configuratore del PC: cambia solo il modo di mostrarlo.
+ * Passi: Cliente → Prodotto → Misure → Opzioni → Colori, barra in basso con prezzo e "Aggiungi", poi il carrello del preventivo. */
+(function(){
+'use strict';
+if(!window.MODO_APP) return;
+var H=document.documentElement; H.classList.add('smart');
+var PASSI=[['cli','👤','Cliente'],['prod','🧩','Prodotto'],['mis','📏','Misure'],['opt','⚙️','Opzioni'],['col','🎨','Colori']];
+var passo='cli', vista='conf', ultN=-1, ultAtt=false, pronto=false;
+var g=function(n){ try{ return (0,eval)(n); }catch(e){ return undefined; } };   /* variabili del configuratore (let globali) */
+var $=function(id){ return document.getElementById(id); };
+var esc=function(t){ return String(t==null?'':t).replace(/[&<>"]/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
+var eurF=function(v){ try{ return g('eur')(v); }catch(e){ return (+v||0).toFixed(2)+' €'; } };
+function righe(){ var q=g('quote'); return q&&q.righe||[]; }
+function tot(){ try{ return g('totali')(); }catch(e){ return {totale:0}; } }
+function vibra(){ try{ navigator.vibrate&&navigator.vibrate(12); }catch(e){} }
+
+function monta(){
+  if(pronto||!$('pMacro')||!$('pCalc')||!g('quote')) return false; pronto=true;
+  var top=document.createElement('div'); top.id='smTop';
+  top.innerHTML='<button type="button" class="smIb" data-sm="esci" aria-label="Torna all’app">‹</button><div class="smTit"><b id="smTitolo">Nuovo preventivo</b><small id="smSub"></small></div><button type="button" class="smIb smCart" data-sm="cart" aria-label="Carrello del preventivo">🛒<i id="smN">0</i></button>';
+  var st=document.createElement('nav'); st.id='smSteps';
+  var bot=document.createElement('div'); bot.id='smBot';
+  var cart=document.createElement('div'); cart.id='smCartV';
+  document.body.appendChild(top); document.body.appendChild(st); document.body.appendChild(bot); document.body.appendChild(cart);
+  /* se l'app ha aperto un preventivo esistente si parte dal carrello */
+  var nuovo=/(^|[#&?])nuovo=1/.test(location.hash+location.search);
+  if(righe().length && !nuovo) apriCarrello(); else { vai('cli',true); if(nuovo && righe().length){ var bn=$('bNuovoTop'); if(bn) bn.click(); } }
+  setInterval(giro,400); giro();
+  return true;
+}
+function vai(p,quiet){ passo=p; vista='conf'; H.dataset.sp=p; try{ if(!$('t-conf')||$('t-conf').hidden) g('setTab')('conf'); }catch(e){}
+  window.scrollTo(0,0); disegnaPassi(); disegnaBarra(); if(!quiet) vibra(); }
+function apriCarrello(){ vista='cart'; H.dataset.sp='cart'; window.scrollTo(0,0); disegnaCarrello(); disegnaBarra(); }
+function apriDoc(){ vista='doc'; H.dataset.sp='doc'; try{ g('setTab')('prev'); }catch(e){} window.scrollTo(0,0); adattaFoglio(); disegnaBarra(); }
+function adattaFoglio(){ var s=document.querySelector('#sheet'); if(!s) return; s.style.zoom=Math.min(1,(window.innerWidth-24)/820); }
+
+function fatto(p){ var q=g('quote')||{}, att=!!g('attivo');
+  if(p==='cli') return !!(q.cliente&&q.cliente.nome);
+  if(p==='prod') return att;
+  if(p==='mis'){ var b=$('bAddNow'); return att && b && !b.disabled; }
+  return false; }
+function disegnaPassi(){ var st=$('smSteps'); if(!st) return; if(vista!=='conf'){ st.innerHTML=''; return; }
+  var h=PASSI.map(function(p){ var on=p[0]===passo, ok=fatto(p[0]); return '<button type="button" data-sp="'+p[0]+'" class="'+(on?'on':'')+(ok?' ok':'')+'"><span>'+(ok&&!on?'✓':p[1])+'</span>'+p[2]+'</button>'; }).join('');
+  if(st.innerHTML!==h) st.innerHTML=h; }
+function disegnaBarra(){ var b=$('smBot'); if(!b) return; var h='', att=!!g('attivo');
+  if(vista==='conf'){ var i=PASSI.findIndex(function(p){ return p[0]===passo; }), nx=PASSI[i+1];
+    if(passo==='cli') h='<div class="smP"><small>'+(righe().length?righe().length+' prodotti nel preventivo':'Nuovo preventivo')+'</small><b>'+(fatto('cli')?esc((g('quote').cliente||{}).nome):'Cliente da indicare')+'</b></div><button type="button" class="smB pri" data-sp="prod">Scegli il prodotto ›</button>';
+    else if(passo==='prod') h='<div class="smP"><small>Prodotto</small><b>'+(att?esc(nomeProd()):'Scegli un modello')+'</b></div><button type="button" class="smB pri" data-sp="mis" '+(att?'':'disabled')+'>Misure ›</button>';
+    else { var a=$('bAddNow'), ok=a&&!a.disabled, pr=($('addNowP')||{}).innerText||'';
+      h='<div class="smP"><small>'+esc(nomeProd())+'</small><b>'+esc(pr.replace(/^Totale:\s*/,'')||(a&&a.title)||'Completa le misure')+'</b></div>'+(nx?'<button type="button" class="smB" data-sp="'+nx[0]+'">'+nx[2]+' ›</button>':'')+'<button type="button" class="smB pri" data-sm="add" '+(ok?'':'disabled')+'>'+(g('editIdx')>=0?'✓ Aggiorna':'＋ Aggiungi')+'</button>'; } }
+  else if(vista==='cart'){ var t=tot(); h='<div class="smP"><small>Totale IVA inclusa</small><b>'+eurF(t.totale)+'</b></div><button type="button" class="smB pri" data-sm="salva" '+(righe().length?'':'disabled')+'>💾 Salva</button>'; }
+  else h='<button type="button" class="smB" data-sm="cart">‹ Carrello</button><button type="button" class="smB pri" data-sm="pdf">🖨 PDF</button>';
+  if(b.dataset.h!==h){ b.dataset.h=h; b.innerHTML=h; } }
+function nomeProd(){ try{ var c=g('cfg')||{}; var t=(document.querySelector('#pDim h2')||{}).textContent||''; return t.trim()||c.nome||c.modello||'Prodotto'; }catch(e){ return 'Prodotto'; } }
+function disegnaCarrello(){ var v=$('smCartV'); if(!v) return; var R=righe(), t=tot(), q=g('quote')||{};
+  v.innerHTML='<div class="smCli"><span class="smAv">'+esc(((q.cliente||{}).nome||'?').split(/\s+/).slice(0,2).map(function(w){ return w[0]||''; }).join('').toUpperCase())+'</span><div><b>'+esc((q.cliente||{}).nome||'Cliente da indicare')+'</b><small>'+esc(q.numero||'numero assegnato al salvataggio')+'</small></div><button type="button" class="smLink" data-sp="cli">Modifica</button></div>'
+   +'<h2 class="smH">Prodotti ('+R.length+')</h2>'
+   +(R.length?R.map(function(l,i){ var p=0; try{ p=g('prezzoRiga')(l); }catch(e){}
+      return '<div class="smRiga"><div class="smR1"><b>'+esc(l.titolo)+'</b><span>'+(l.omaggio?'omaggio':eurF(p))+'</span></div>'+(l.sotto?'<small>'+esc(l.sotto)+'</small>':'')
+        +'<div class="smAz">'+(l.cfg?'<button type="button" data-edit="'+i+'">✏️ Modifica</button>':'')+'<button type="button" data-dup="'+i+'">⧉ Duplica</button><button type="button" class="rosso" data-delask="'+i+'">🗑 Togli</button></div></div>'; }).join('')
+     :'<p class="smVuoto">Il carrello è vuoto: configura un prodotto e aggiungilo.</p>')
+   +'<button type="button" class="smAdd" data-sp="prod">＋ Aggiungi un prodotto</button>'
+   +(R.length?'<div class="smTot">'+(t.sc?'<div><span>Sconto</span><span>− '+eurF(t.sc)+'</span></div>':'')+'<div><span>Imponibile</span><span>'+eurF(t.imp)+'</span></div><div><span>IVA</span><span>'+eurF(t.iva)+'</span></div><div class="g"><span>Totale</span><span>'+eurF(t.totale)+'</span></div></div>'
+     +'<div class="smAzioni"><button type="button" data-sm="doc">📄 Vedi il preventivo</button><button type="button" data-sm="pdf">🖨 Stampa / PDF</button><button type="button" data-sm="avvisa">📣 Avvisa il cliente</button><button type="button" data-sm="nuovo">✚ Nuovo preventivo</button></div>':'');
+  disegnaBarra(); }
+function giro(){ var R=righe(), n=R.length, att=!!g('attivo'), N=$('smN'); if(N){ N.textContent=n; N.hidden=!n; }
+  var q=g('quote')||{}, T=$('smTitolo'), S=$('smSub'); if(T) T.textContent=q.numero||'Nuovo preventivo'; if(S) S.textContent=(q.cliente&&q.cliente.nome)||'';
+  if(ultN>=0 && n>ultN && vista==='conf'){ ultN=n; apriCarrello(); vibra(); return; }
+  if(n!==ultN){ ultN=n; if(vista==='cart') disegnaCarrello(); }
+  if(att && !ultAtt && vista==='conf' && passo==='prod'){ ultAtt=att; setTimeout(function(){ vai('mis'); },250); return; }
+  ultAtt=att;
+  /* "Modifica" dal carrello: il configuratore torna al punto 1 → apro le misure */
+  if(vista==='cart' && $('t-conf') && !$('t-conf').hidden && g('editIdx')>=0){ vai('mis'); return; }
+  if(vista==='doc' && $('t-prev') && $('t-prev').hidden){ apriCarrello(); return; }
+  disegnaPassi(); disegnaBarra(); }
+
+document.addEventListener('click',function(e){ var b=e.target.closest&&e.target.closest('[data-sp],[data-sm]'); if(!b||!b.closest('#smTop,#smSteps,#smBot,#smCartV')) return;
+  if(b.dataset.sp){ vai(b.dataset.sp); return; }
+  var a=b.dataset.sm, click=function(id){ var x=$(id); if(x) x.click(); };
+  if(a==='esci'){ if(vista==='doc'){ apriCarrello(); return; } if(vista==='cart' || passo==='cli'){ location.href='app.html'; return; } var i=PASSI.findIndex(function(p){ return p[0]===passo; }); vai(PASSI[Math.max(0,i-1)][0]); return; }
+  if(a==='cart'){ apriCarrello(); return; }
+  if(a==='add'){ click('bAddNow'); return; }
+  if(a==='salva'){ click('bSave'); return; }
+  if(a==='pdf'){ click('bPrint'); return; }
+  if(a==='avvisa'){ click('bAvvisa'); return; }
+  if(a==='doc'){ apriDoc(); return; }
+  if(a==='nuovo'){ click('bNuovoTop'); setTimeout(function(){ if(!righe().length) vai('cli'); },600); return; } });
+window.addEventListener('resize',function(){ if(vista==='doc') adattaFoglio(); });
+/* tasto indietro del telefono: un passo indietro invece di uscire */
+try{ history.pushState({sm:1},''); }catch(e){}
+window.addEventListener('popstate',function(){ if(document.querySelector('.modal,.dlg,[role="dialog"]:not([hidden])')) { try{ history.pushState({sm:1},''); }catch(e){} return; }
+  if(vista==='doc'){ apriCarrello(); } else if(vista==='cart'){ vai('prod'); } else if(passo!=='cli'){ var i=PASSI.findIndex(function(p){ return p[0]===passo; }); vai(PASSI[Math.max(0,i-1)][0]); } else { location.href='app.html'; return; }
+  try{ history.pushState({sm:1},''); }catch(e){} });
+var t0=setInterval(function(){ if(monta()) clearInterval(t0); },150);
+})();

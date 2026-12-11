@@ -126,6 +126,7 @@ async function avvia(){
   msg('Avvio…');
   /* dentro l'app: segno la modalità e il nome di chi usa il telefono, prima di tutti gli script della pagina */
   var pre = '<script>window.MODO_APP=true;window.CRM_OPERATORE_APP='+JSON.stringify(GEST.nome())+';<\/script><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#ffffff"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="stylesheet" href="app_mobile.css">';
+  if(/Configuratore/.test(PAGINA)) pre += '<link rel="stylesheet" href="conf_smart.css"><script src="conf_smart.js"><\/script>';
   html = html.replace(/<head([^>]*)>/i, function(m){ return m+pre; });
   document.open(); document.write(html); document.close();
   dopo();

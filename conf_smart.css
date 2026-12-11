@@ -1,0 +1,62 @@
+/* Configuratore "smart" (telefono, app Gestionale MOL) */
+html.smart{--smA:#f39a3b;--smK:#1b1b1b;--smBg:#f3f2ee;--smL:#ebe7e0;--smM:#7a766f}
+html.smart body{background:var(--smBg)!important;padding:calc(env(safe-area-inset-top) + 112px) 0 calc(env(safe-area-inset-bottom) + 96px)!important;margin:0}
+html.smart .wrap{max-width:none!important;padding:0 12px!important;margin:0!important}
+html.smart header.sitehead,html.smart nav.tabs,html.smart .topact,html.smart #goPrevTop,html.smart #pMini,html.smart .gcbtn,html.smart #bLayoutReset,html.smart .coll,html.smart .grip,html.smart [data-gcopen]{display:none!important}
+html.smart #gConf{display:block!important}html.smart #gConf>.stack,html.smart #gConf>aside{display:block!important;width:auto!important;position:static!important}
+/* un passo alla volta */
+html.smart #gConf .panel{display:none!important}
+html.smart[data-sp="cli"] #pCli,html.smart[data-sp="cli"] #pInt,html.smart[data-sp="prod"] #pMacro,
+html.smart[data-sp="mis"] #pDim,html.smart[data-sp="mis"] #pCalc,html.smart[data-sp="opt"] #pOpt,html.smart[data-sp="opt"] #pCalc,html.smart[data-sp="col"] #pCol,html.smart[data-sp="col"] #pCalc{display:block!important}
+html.smart[data-sp="cart"] #t-conf,html.smart[data-sp="cart"] #t-prev{display:none!important}
+html.smart:not([data-sp="cart"]) #smCartV{display:none}
+html.smart #gConf .panel,html.smart #t-prev .panel{border-radius:20px!important;border:0!important;box-shadow:0 2px 10px rgba(0,0,0,.06)!important;padding:16px!important;margin:0 0 12px!important;background:#fff!important}
+html.smart .panel h3{font-size:16px!important}
+html.smart input,html.smart select,html.smart textarea{font-size:16px!important;min-height:46px;border-radius:12px!important}
+html.smart .btn,html.smart .chip,html.smart .macro{min-height:44px}
+html.smart .macros{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important}
+html.smart .macro{border-radius:16px!important;text-align:left;padding:12px!important}
+html.smart .cmpgrid{display:grid!important;grid-template-columns:1fr!important;gap:10px!important}
+html.smart .cmpgrid>*{border-radius:16px!important}
+html.smart .optgrid{grid-template-columns:1fr!important}
+html.smart #bAddNow,html.smart #bCancelEdit{display:none!important}
+/* documento del preventivo: solo il foglio, rimpicciolito alla larghezza del telefono */
+html.smart[data-sp="doc"] #t-prev .side,html.smart[data-sp="doc"] #t-prev .prevact,html.smart[data-sp="doc"] #t-prev [data-col="prev-bottom"],html.smart[data-sp="doc"] #pCliR,html.smart[data-sp="doc"] #stBar,html.smart[data-sp="doc"] #esBar{display:none!important}
+html.smart[data-sp="doc"] #t-prev .grid{display:block!important}
+html.smart #sheet{box-shadow:0 2px 12px rgba(0,0,0,.1);border-radius:6px;overflow:hidden}
+/* barra in alto */
+#smTop{position:fixed;left:0;right:0;top:0;z-index:9000;display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;background:rgba(243,242,238,.95);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.smIb{width:42px;height:42px;border-radius:12px;border:0;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.08);font-size:22px;display:flex;align-items:center;justify-content:center;position:relative;flex:none;color:#1b1b1b}
+.smIb i{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:99px;background:var(--smA);color:#1b1b1b;font:800 11.5px/20px system-ui,sans-serif;font-style:normal;padding:0 5px}
+.smTit{flex:1;min-width:0}.smTit b{display:block;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#1b1b1b}.smTit small{display:block;color:var(--smM);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* passi */
+#smSteps{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 58px);z-index:8999;display:flex;gap:6px;padding:4px 12px 8px;background:rgba(243,242,238,.95);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);font-family:system-ui,-apple-system,sans-serif}
+#smSteps:empty{display:none}
+#smSteps button{flex:1 1 0;min-width:0;border:0;background:#fff;border-radius:14px;padding:7px 2px;font:600 11.5px system-ui,sans-serif;color:#555;display:flex;flex-direction:column;align-items:center;gap:2px;box-shadow:0 1px 4px rgba(0,0,0,.05);white-space:nowrap}
+#smSteps button span{font-size:18px;line-height:1}#smSteps button.on{background:#1b1b1b;color:#fff}#smSteps button.ok:not(.on){background:#e5f4ea;color:#1e6b3a}
+html.smart[data-sp="cart"] body,html.smart[data-sp="doc"] body{padding-top:calc(env(safe-area-inset-top) + 70px)!important}
+/* barra in basso */
+#smBot{position:fixed;left:0;right:0;bottom:0;z-index:9000;display:flex;align-items:center;gap:8px;padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);background:#1b1b1b;color:#fff;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 -6px 20px rgba(0,0,0,.18)}
+.smP{flex:1;min-width:0}.smP small{display:block;color:#a9a6a0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.smP b{display:block;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.smB{border:0;border-radius:14px;padding:13px 14px;font:700 15px system-ui,sans-serif;background:#3a3936;color:#fff;flex:none;min-height:48px}.smB.pri{background:var(--smA);color:#1b1b1b}.smB:disabled{opacity:.4}
+/* carrello */
+#smCartV{padding:0 14px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1b1b1b;animation:smIn .25s ease-out}
+@keyframes smIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.smCli{display:flex;align-items:center;gap:12px;background:#fff;border-radius:18px;padding:14px;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.smCli b{display:block;font-size:16px}.smCli small{color:var(--smM);font-size:13px}.smCli>div{flex:1;min-width:0}
+.smAv{width:44px;height:44px;border-radius:50%;background:var(--smA);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;flex:none}
+.smLink{border:0;background:none;color:#c46a10;font-weight:700;font-size:14px}
+.smH{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--smM);margin:20px 2px 10px}
+.smRiga{background:#fff;border-radius:18px;padding:14px;margin-bottom:10px;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.smR1{display:flex;justify-content:space-between;gap:10px}.smR1 b{font-size:15px}.smR1 span{font-weight:800;white-space:nowrap}
+.smRiga small{display:block;color:var(--smM);font-size:13px;margin-top:4px}
+.smAz{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.smAz button{border:0;background:#f4f1ec;border-radius:10px;padding:9px 12px;font:600 13.5px system-ui,sans-serif;color:#1b1b1b}.smAz .rosso{color:#b42318}
+.smAdd{width:100%;border:2px dashed #d6cfc3;background:none;border-radius:18px;padding:16px;font:700 15px system-ui,sans-serif;color:#c46a10;margin:4px 0 14px}
+.smTot{background:#fff;border-radius:18px;padding:12px 14px;box-shadow:0 2px 10px rgba(0,0,0,.06)}.smTot div{display:flex;justify-content:space-between;padding:6px 0;font-size:14.5px}.smTot .g{font-size:19px;font-weight:800;border-top:1px solid var(--smL);margin-top:4px;padding-top:10px}
+.smAzioni{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 20px}.smAzioni button{border:0;background:#fff;border-radius:16px;padding:15px 10px;font:700 14px system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.06);color:#1b1b1b}
+.smVuoto{text-align:center;color:var(--smM);padding:24px 10px}
+html.smart #pCli .grid2,html.smart #pCli .g2,html.smart #pCli [class*=grid]{grid-template-columns:1fr!important}
+html.smart #pCli .row{grid-template-columns:1fr!important}
+html.smart[data-sp="doc"] .sheetwrap{overflow:visible!important;padding:0!important;max-width:none!important}
+html.smart[data-sp="doc"] #sheet{width:820px!important;min-width:820px!important;max-width:none!important}
+html.smart[data-sp="doc"] #sheet *{max-width:none}
