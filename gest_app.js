@@ -60,9 +60,11 @@ RFile.prototype.getFile = async function(){
   return new File(c.parti, this.name, {type:c.t||'', lastModified:e.m});
 };
 RFile.prototype.createWritable = async function(){ var self=this, pezzi=[];
-  return { write: async function(d){ if(d && typeof d==='object' && d.type==='write') d=d.data; if(d && typeof d==='object' && d.type) return; pezzi.push(d); },
+  return { write: async function(d){ /* un Blob/File ha anch'esso .type ('application/pdf'): non va scambiato per un comando, altrimenti il PDF esce vuoto (0 byte) */
+      var dati = function(x){ return typeof x==='string' || x instanceof Blob || x instanceof ArrayBuffer || ArrayBuffer.isView(x); };
+      if(d && !dati(d) && typeof d==='object'){ if(d.type==='write') d=d.data; else return; } if(d==null) return; pezzi.push(d); },
     seek: async function(){}, truncate: async function(n){ if(!n) pezzi=[]; }, abort: async function(){ pezzi=[]; },
-    close: async function(){ var b = new Blob(pezzi), u = new Uint8Array(await b.arrayBuffer());
+    close: async function(){ var b = new Blob(pezzi), u = new Uint8Array(await b.arrayBuffer()); if(!u.length && /\.pdf$/i.test(self._p)) throw new Error('PDF vuoto: non salvato');
       await rpc('gScrivi',[tok(), self._p, byteAb64(u), {b64:true}]); CONT.delete(self._p); invalida(self._d); } };
 };
 function RDir(p, nome){ this.kind='directory'; this.name=nome; this._p=p; }

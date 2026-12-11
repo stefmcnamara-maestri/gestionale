@@ -102,7 +102,7 @@ function foglioPdf(blob,nome){ var o=document.getElementById('smPdf'); if(o) o.r
     +'<a class="smB'+(puo?'':' pri')+'" href="'+url+'" download="'+esc(nome)+'">⬇️ Salva sul telefono</a><a class="smB" href="'+url+'" target="_blank" rel="noopener">👁 Apri</a><button type="button" class="smB" data-pdfx>Chiudi</button></div>';
   document.body.appendChild(o);
   o.addEventListener('click',function(e){ if(e.target===o||e.target.closest('[data-pdfx]')){ o.remove(); return; }
-    if(e.target.closest('[data-pdfsh]')) navigator.share({files:[file],title:nome}).catch(function(){}); }); }
+    if(e.target.closest('[data-pdfsh]')) navigator.share({files:[file],title:nome}).catch(function(x){ if(!x||x.name!=='AbortError') alert('Condivisione non riuscita: '+(x&&x.message||x)); }); }); }
 async function pdfSmart(){ var f=g('pdfPreventivo'); if(typeof f!=='function'){ try{ return g('stampaPdf')(); }catch(e){ return; } }
   attesa(true); try{ var b=await f(); var nome=(function(){ try{ return g('nomeDoc')(); }catch(e){ return 'Preventivo'; } })()+'.pdf'; attesa(false); foglioPdf(b,nome); }
   catch(e){ attesa(false); alert('PDF non riuscito: '+(e&&e.message||e)); } }

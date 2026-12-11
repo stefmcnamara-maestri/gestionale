@@ -160,7 +160,7 @@ function vAltro(){ return {testa:testa('Altro'), corpo:'<div class="lista">'
   +'<button type="button" class="riga" data-agg><span class="av" style="background:#1d4f91">↻</span><span class="rt"><b>Aggiorna i dati</b><small>'+(D&&D.t?'Ultimo: '+new Date(D.t).toLocaleString('it-IT'):'')+'</small></span></button>'
   +'<button type="button" class="riga" data-esci><span class="av" style="background:#b42318">⎋</span><span class="rt"><b>Esci</b><small>Accesso di '+esc(nome())+'</small></span></button></div>'
   +'<p class="ptr" style="margin-top:20px">Gestionale MOL · app '+VER+'</p>'}; }
-var VER='2026-12-11';
+var VER='2026-12-11b';
 
 /* ---------------- fogli dal basso ---------------- */
 function foglio(html){ chiudiFoglio(true); var bg=document.createElement('div'); bg.className='sheet-bg'; bg.innerHTML='<div class="sheet" role="dialog" aria-modal="true"><div class="grip"></div>'+html+'</div>'; document.body.appendChild(bg);
@@ -180,11 +180,11 @@ function foglioPrev(cid,pid){ var c=cliente(cid), p=c&&(c.preventivi||[]).find(f
     if(b.dataset.pdf!==undefined) apriPdf('CLIENTI/'+c.cartella+'/'+p.pdf, b); }); }
 async function apriPdf(path,b){ var t=b.textContent; b.disabled=true; b.textContent='⏳ Scarico…';
   try{ var x=await rpc('gLeggi',[tok(),path,0],60000), parti=[bin(x.b64)]; for(var i=1;i<x.tot;i++){ var y=await rpc('gLeggi',[tok(),path,i],60000); parti.push(bin(y.b64)); }
-    var blob=new Blob(parti,{type:'application/pdf'}), nome=path.split('/').pop(), u=URL.createObjectURL(blob), file=null; try{ file=new File([blob],nome,{type:'application/pdf'}); }catch(x){}
+    var blob=new Blob(parti,{type:'application/pdf'}), nome=path.split('/').pop(); if(blob.size<200){ var ev=new Error('il file salvato è vuoto: riaprilo nel configuratore (✏️ Modifica) e salvalo di nuovo'); throw ev; } var u=URL.createObjectURL(blob), file=null; try{ file=new File([blob],nome,{type:'application/pdf'}); }catch(x){}
     var puo=!!(file&&navigator.canShare&&navigator.canShare({files:[file]}));
     var bg=foglio('<h3>📄 '+esc(nome)+'</h3><p class="sub">'+Math.max(1,Math.round(blob.size/1024))+' KB · pronto</p><div class="btns">'+(puo?'<button type="button" class="btn pri" data-sh>📤 Condividi (WhatsApp, email, Drive…)</button>':'')+'<a class="btn'+(puo?'':' pri')+'" href="'+u+'" download="'+esc(nome)+'">⬇️ Salva sul telefono</a><a class="btn" href="'+u+'" target="_blank" rel="noopener">👁 Apri</a></div>');
-    var sh=bg.querySelector('[data-sh]'); if(sh) sh.onclick=function(){ navigator.share({files:[file],title:nome}).catch(function(){}); }; }
-  catch(e){ toast(e.rete?'Serve la connessione per aprire il PDF':'PDF non trovato: '+e.message,true); }
+    var sh=bg.querySelector('[data-sh]'); if(sh) sh.onclick=function(){ navigator.share({files:[file],title:nome}).catch(function(e){ if(!e||e.name!=='AbortError') toast('Condivisione non riuscita: '+(e&&e.message||e),true); }); }; }
+  catch(e){ toast(e.rete?'Serve la connessione per aprire il PDF':'PDF non disponibile: '+e.message,true); }
   b.disabled=false; b.textContent=t; }
 function bin(s){ var b=atob(s), u=new Uint8Array(b.length); for(var i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }
 function foglioNota(cid){ var c=cliente(cid); var bg=foglio('<h3>Nuova nota</h3><p class="sub">'+esc(c.nome)+'</p><textarea class="in" rows="4" placeholder="es. richiamare giovedì, vuole il colore antracite…"></textarea><div class="btns"><button type="button" class="btn pri" data-ok>Salva la nota</button></div>');
