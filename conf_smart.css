@@ -68,3 +68,17 @@ html.smart[data-sp="doc"] #sheet *{max-width:none}
 .smSheet .smB{display:block;text-align:center;text-decoration:none;background:#fff;color:#1b1b1b;box-shadow:0 2px 8px rgba(0,0,0,.06)}.smSheet .smB.pri{background:#f39a3b}
 #smWait{position:fixed;inset:0;z-index:99991;background:rgba(243,242,238,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font:700 17px system-ui,sans-serif}
 .smSpin{width:30px;height:30px;border:3px solid #e4dfd6;border-top-color:#f39a3b;border-radius:50%;animation:smG .8s linear infinite}@keyframes smG{to{transform:rotate(360deg)}}
+
+/* dettagli del preventivo: allegati, schede, informative, prezzi */
+html.smart[data-sp="extra"] #t-prev .grid>*:not(aside),html.smart[data-sp="extra"] #t-prev [data-col="prev-bottom"],html.smart[data-sp="extra"] #pPf,html.smart[data-sp="extra"] #pLam,html.smart[data-sp="extra"] #pCliR,html.smart[data-sp="extra"] #stBar,html.smart[data-sp="extra"] #esBar,html.smart[data-sp="extra"] .prevact{display:none!important}
+html.smart[data-sp="extra"] #t-prev .grid{display:flex!important;flex-direction:column}
+html.smart[data-sp="extra"] #t-prev aside{display:flex!important;flex-direction:column;width:auto!important;position:static!important}
+html.smart[data-sp="extra"] #pAll{order:1}html.smart[data-sp="extra"] #pBonus{order:2}html.smart[data-sp="extra"] #pFin{order:3}html.smart[data-sp="extra"] #pVoci{order:4}
+html.smart[data-sp="extra"] #t-prev aside .panel{border-radius:20px!important;border:0!important;box-shadow:0 2px 10px rgba(0,0,0,.06)!important;padding:16px!important;margin:0 0 12px!important;background:#fff!important}
+html.smart[data-sp="extra"] #t-prev .vline{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:10px 0;border-bottom:1px solid #eee}
+html.smart[data-sp="extra"] #t-prev label.btn,html.smart[data-sp="extra"] #t-prev [data-allsch]{min-height:48px;display:inline-flex;align-items:center}
+.smExtra{width:100%;display:flex;align-items:center;gap:12px;text-align:left;border:0;background:#fff;border-radius:18px;padding:14px;box-shadow:0 2px 10px rgba(0,0,0,.06);margin:14px 0 0;color:#1b1b1b}
+.smExtra>span:first-child{width:42px;height:42px;border-radius:12px;background:#fde9d3;display:flex;align-items:center;justify-content:center;font-size:20px;flex:none}
+.smExtra b{display:block;font-size:15px}.smExtra small{display:block;color:#7a766f;font-size:12.5px}.smExtra>span:nth-child(2){flex:1}.smExtra i{font-style:normal;font-size:22px;color:#c9c4bb}
+html.smart[data-sp="extra"] #t-prev,html.smart[data-sp="extra"] #t-prev .grid,html.smart[data-sp="extra"] #t-prev aside{max-width:100%!important;box-sizing:border-box;padding-left:0!important;padding-right:0!important;margin-left:0!important;margin-right:0!important;overflow-x:hidden}
+html.smart[data-sp="extra"] #t-prev aside .panel{box-sizing:border-box;max-width:100%!important;width:100%!important}

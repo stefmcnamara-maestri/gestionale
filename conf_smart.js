@@ -32,6 +32,7 @@ function monta(){
 function vai(p,quiet){ passo=p; vista='conf'; H.dataset.sp=p; try{ if(!$('t-conf')||$('t-conf').hidden) g('setTab')('conf'); }catch(e){}
   window.scrollTo(0,0); disegnaPassi(); disegnaBarra(); if(!quiet) vibra(); }
 function apriCarrello(){ vista='cart'; H.dataset.sp='cart'; window.scrollTo(0,0); disegnaCarrello(); disegnaBarra(); }
+function apriExtra(){ vista='extra'; H.dataset.sp='extra'; try{ g('setTab')('prev'); }catch(e){} window.scrollTo(0,0); disegnaBarra(); }
 function apriDoc(){ vista='doc'; H.dataset.sp='doc'; try{ g('setTab')('prev'); }catch(e){} window.scrollTo(0,0); adattaFoglio(); disegnaBarra(); }
 function adattaFoglio(){ var s=document.querySelector('#sheet'); if(!s) return; s.style.zoom=Math.min(1,(window.innerWidth-24)/820); }
 
@@ -50,6 +51,7 @@ function disegnaBarra(){ var b=$('smBot'); if(!b) return; var h='', att=!!g('att
     else { var a=$('bAddNow'), ok=a&&!a.disabled, pr=($('addNowP')||{}).innerText||'';
       h='<div class="smP"><small>'+esc(nomeProd())+'</small><b>'+esc(pr.replace(/^Totale:\s*/,'')||(a&&a.title)||'Completa le misure')+'</b></div>'+(nx?'<button type="button" class="smB" data-sp="'+nx[0]+'">'+nx[2]+' ›</button>':'')+'<button type="button" class="smB pri" data-sm="add" '+(ok?'':'disabled')+'>'+(g('editIdx')>=0?'✓ Aggiorna':'＋ Aggiungi')+'</button>'; } }
   else if(vista==='cart'){ var t=tot(); h='<div class="smP"><small>Totale IVA inclusa</small><b>'+eurF(t.totale)+'</b></div><button type="button" class="smB pri" data-sm="salva" '+(righe().length?'':'disabled')+'>💾 Salva</button>'; }
+  else if(vista==='extra') h='<button type="button" class="smB" data-sm="cart">‹ Carrello</button><button type="button" class="smB pri" data-sm="doc">📄 Vedi il preventivo</button>';
   else h='<button type="button" class="smB" data-sm="cart">‹ Carrello</button><button type="button" class="smB pri" data-sm="pdf">🖨 PDF</button>';
   if(b.dataset.h!==h){ b.dataset.h=h; b.innerHTML=h; } }
 function nomeProd(){ try{ var c=g('cfg')||{}; var t=(document.querySelector('#pDim h2')||{}).textContent||''; return t.trim()||c.nome||c.modello||'Prodotto'; }catch(e){ return 'Prodotto'; } }
@@ -62,6 +64,7 @@ function disegnaCarrello(){ var v=$('smCartV'); if(!v) return; var R=righe(), t=
      :'<p class="smVuoto">Il carrello è vuoto: configura un prodotto e aggiungilo.</p>')
    +'<button type="button" class="smAdd" data-sp="prod">＋ Aggiungi un prodotto</button>'
    +(R.length?'<div class="smTot">'+(t.sc?'<div><span>Sconto</span><span>− '+eurF(t.sc)+'</span></div>':'')+'<div><span>Imponibile</span><span>'+eurF(t.imp)+'</span></div><div><span>IVA</span><span>'+eurF(t.iva)+'</span></div><div class="g"><span>Totale</span><span>'+eurF(t.totale)+'</span></div></div>'
+     +'<button type="button" class="smExtra" data-sm="extra"><span>📎</span><span><b>Schede prodotto, informative e allegati</b><small>'+((q.allegati||[]).length?(q.allegati||[]).length+' allegati · ':'')+'anche sconto, pagamento, bonus e motivo</small></span><i>›</i></button>'
      +'<div class="smAzioni"><button type="button" data-sm="doc">📄 Vedi il preventivo</button><button type="button" data-sm="pdf">🖨 Stampa / PDF</button><button type="button" data-sm="avvisa">📣 Avvisa il cliente</button><button type="button" data-sm="nuovo">✚ Nuovo preventivo</button></div>':'');
   disegnaBarra(); }
 function giro(){ var R=righe(), n=R.length, att=!!g('attivo'), N=$('smN'); if(N){ N.textContent=n; N.hidden=!n; }
@@ -72,26 +75,27 @@ function giro(){ var R=righe(), n=R.length, att=!!g('attivo'), N=$('smN'); if(N)
   ultAtt=att;
   /* "Modifica" dal carrello: il configuratore torna al punto 1 → apro le misure */
   if(vista==='cart' && modClick && Date.now()-modClick<4000 && g('editIdx')>=0){ modClick=0; vai('mis'); return; }
-  if(vista==='doc' && $('t-prev') && $('t-prev').hidden){ apriCarrello(); return; }
+  if((vista==='doc'||vista==='extra') && $('t-prev') && $('t-prev').hidden){ apriCarrello(); return; }
   disegnaPassi(); disegnaBarra(); }
 
 document.addEventListener('click',function(e){ if(e.target.closest&&e.target.closest('#smCartV [data-edit]')) modClick=Date.now(); },true);
 document.addEventListener('click',function(e){ var b=e.target.closest&&e.target.closest('[data-sp],[data-sm]'); if(!b||!b.closest('#smTop,#smSteps,#smBot,#smCartV')) return;
   if(b.dataset.sp){ vai(b.dataset.sp); return; }
   var a=b.dataset.sm, click=function(id){ var x=$(id); if(x) x.click(); };
-  if(a==='esci'){ if(vista==='doc'){ apriCarrello(); return; } if(vista==='cart' || passo==='cli'){ location.href='app.html'; return; } var i=PASSI.findIndex(function(p){ return p[0]===passo; }); vai(PASSI[Math.max(0,i-1)][0]); return; }
+  if(a==='esci'){ if(vista==='doc'||vista==='extra'){ apriCarrello(); return; } if(vista==='cart' || passo==='cli'){ location.href='app.html'; return; } var i=PASSI.findIndex(function(p){ return p[0]===passo; }); vai(PASSI[Math.max(0,i-1)][0]); return; }
   if(a==='cart'){ apriCarrello(); return; }
   if(a==='add'){ click('bAddNow'); return; }
   if(a==='salva'){ click('bSave'); return; }
   if(a==='pdf'){ click('bPrint'); return; }
   if(a==='avvisa'){ click('bAvvisa'); return; }
   if(a==='doc'){ apriDoc(); return; }
+  if(a==='extra'){ apriExtra(); return; }
   if(a==='nuovo'){ click('bNuovoTop'); setTimeout(function(){ if(!righe().length) vai('cli'); },600); return; } });
 window.addEventListener('resize',function(){ if(vista==='doc') adattaFoglio(); });
 /* tasto indietro del telefono: un passo indietro invece di uscire */
 try{ history.pushState({sm:1},''); }catch(e){}
 window.addEventListener('popstate',function(){ if(document.querySelector('.modal,.dlg,[role="dialog"]:not([hidden])')) { try{ history.pushState({sm:1},''); }catch(e){} return; }
-  if(vista==='doc'){ apriCarrello(); } else if(vista==='cart'){ vai('prod'); } else if(passo!=='cli'){ var i=PASSI.findIndex(function(p){ return p[0]===passo; }); vai(PASSI[Math.max(0,i-1)][0]); } else { location.href='app.html'; return; }
+  if(vista==='doc'||vista==='extra'){ apriCarrello(); } else if(vista==='cart'){ vai('prod'); } else if(passo!=='cli'){ var i=PASSI.findIndex(function(p){ return p[0]===passo; }); vai(PASSI[Math.max(0,i-1)][0]); } else { location.href='app.html'; return; }
   try{ history.pushState({sm:1},''); }catch(e){} });
 /* PDF: sul telefono la stampa del browser non funziona nell'app → creo il PDF vero e lo offro da condividere o salvare */
 function foglioPdf(blob,nome){ var o=document.getElementById('smPdf'); if(o) o.remove(); o=document.createElement('div'); o.id='smPdf';
