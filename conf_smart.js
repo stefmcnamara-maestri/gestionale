@@ -6,7 +6,7 @@
 if(!window.MODO_APP) return;
 var H=document.documentElement; H.classList.add('smart');
 var PASSI=[['cli','👤','Cliente'],['prod','🧩','Prodotto'],['mis','📏','Misure'],['opt','⚙️','Opzioni'],['col','🎨','Colori']];
-var passo='cli', vista='conf', ultN=-1, ultAtt=false, pronto=false;
+var passo='cli', vista='conf', ultN=-1, ultAtt=false, pronto=false, modClick=0;
 var g=function(n){ try{ return (0,eval)(n); }catch(e){ return undefined; } };   /* variabili del configuratore (let globali) */
 var $=function(id){ return document.getElementById(id); };
 var esc=function(t){ return String(t==null?'':t).replace(/[&<>"]/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
@@ -71,10 +71,11 @@ function giro(){ var R=righe(), n=R.length, att=!!g('attivo'), N=$('smN'); if(N)
   if(att && !ultAtt && vista==='conf' && passo==='prod'){ ultAtt=att; setTimeout(function(){ vai('mis'); },250); return; }
   ultAtt=att;
   /* "Modifica" dal carrello: il configuratore torna al punto 1 → apro le misure */
-  if(vista==='cart' && $('t-conf') && !$('t-conf').hidden && g('editIdx')>=0){ vai('mis'); return; }
+  if(vista==='cart' && modClick && Date.now()-modClick<4000 && g('editIdx')>=0){ modClick=0; vai('mis'); return; }
   if(vista==='doc' && $('t-prev') && $('t-prev').hidden){ apriCarrello(); return; }
   disegnaPassi(); disegnaBarra(); }
 
+document.addEventListener('click',function(e){ if(e.target.closest&&e.target.closest('#smCartV [data-edit]')) modClick=Date.now(); },true);
 document.addEventListener('click',function(e){ var b=e.target.closest&&e.target.closest('[data-sp],[data-sm]'); if(!b||!b.closest('#smTop,#smSteps,#smBot,#smCartV')) return;
   if(b.dataset.sp){ vai(b.dataset.sp); return; }
   var a=b.dataset.sm, click=function(id){ var x=$(id); if(x) x.click(); };
@@ -92,5 +93,20 @@ try{ history.pushState({sm:1},''); }catch(e){}
 window.addEventListener('popstate',function(){ if(document.querySelector('.modal,.dlg,[role="dialog"]:not([hidden])')) { try{ history.pushState({sm:1},''); }catch(e){} return; }
   if(vista==='doc'){ apriCarrello(); } else if(vista==='cart'){ vai('prod'); } else if(passo!=='cli'){ var i=PASSI.findIndex(function(p){ return p[0]===passo; }); vai(PASSI[Math.max(0,i-1)][0]); } else { location.href='app.html'; return; }
   try{ history.pushState({sm:1},''); }catch(e){} });
+/* PDF: sul telefono la stampa del browser non funziona nell'app → creo il PDF vero e lo offro da condividere o salvare */
+function foglioPdf(blob,nome){ var o=document.getElementById('smPdf'); if(o) o.remove(); o=document.createElement('div'); o.id='smPdf';
+  var file=null; try{ file=new File([blob],nome,{type:'application/pdf'}); }catch(e){}
+  var puo=!!(file&&navigator.canShare&&navigator.canShare({files:[file]})), url=URL.createObjectURL(blob);
+  o.innerHTML='<div class="smSheet"><div class="smGrip"></div><b>📄 '+esc(nome)+'</b><small>'+Math.max(1,Math.round(blob.size/1024))+' KB · pronto</small>'
+    +(puo?'<button type="button" class="smB pri" data-pdfsh>📤 Condividi (WhatsApp, email, Drive…)</button>':'')
+    +'<a class="smB'+(puo?'':' pri')+'" href="'+url+'" download="'+esc(nome)+'">⬇️ Salva sul telefono</a><a class="smB" href="'+url+'" target="_blank" rel="noopener">👁 Apri</a><button type="button" class="smB" data-pdfx>Chiudi</button></div>';
+  document.body.appendChild(o);
+  o.addEventListener('click',function(e){ if(e.target===o||e.target.closest('[data-pdfx]')){ o.remove(); return; }
+    if(e.target.closest('[data-pdfsh]')) navigator.share({files:[file],title:nome}).catch(function(){}); }); }
+async function pdfSmart(){ var f=g('pdfPreventivo'); if(typeof f!=='function'){ try{ return g('stampaPdf')(); }catch(e){ return; } }
+  attesa(true); try{ var b=await f(); var nome=(function(){ try{ return g('nomeDoc')(); }catch(e){ return 'Preventivo'; } })()+'.pdf'; attesa(false); foglioPdf(b,nome); }
+  catch(e){ attesa(false); alert('PDF non riuscito: '+(e&&e.message||e)); } }
+function attesa(on){ var w=document.getElementById('smWait'); if(!on){ if(w) w.remove(); return; } if(w) return; w=document.createElement('div'); w.id='smWait'; w.innerHTML='<div class="smSpin"></div><b>Preparo il PDF…</b>'; document.body.appendChild(w); }
+window.print=function(){ pdfSmart(); };
 var t0=setInterval(function(){ if(monta()) clearInterval(t0); },150);
 })();

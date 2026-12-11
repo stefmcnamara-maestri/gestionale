@@ -180,7 +180,10 @@ function foglioPrev(cid,pid){ var c=cliente(cid), p=c&&(c.preventivi||[]).find(f
     if(b.dataset.pdf!==undefined) apriPdf('CLIENTI/'+c.cartella+'/'+p.pdf, b); }); }
 async function apriPdf(path,b){ var t=b.textContent; b.disabled=true; b.textContent='⏳ Scarico…';
   try{ var x=await rpc('gLeggi',[tok(),path,0],60000), parti=[bin(x.b64)]; for(var i=1;i<x.tot;i++){ var y=await rpc('gLeggi',[tok(),path,i],60000); parti.push(bin(y.b64)); }
-    var u=URL.createObjectURL(new Blob(parti,{type:'application/pdf'})), a=document.createElement('a'); a.href=u; a.download=path.split('/').pop(); a.target='_blank'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); },60000); }
+    var blob=new Blob(parti,{type:'application/pdf'}), nome=path.split('/').pop(), u=URL.createObjectURL(blob), file=null; try{ file=new File([blob],nome,{type:'application/pdf'}); }catch(x){}
+    var puo=!!(file&&navigator.canShare&&navigator.canShare({files:[file]}));
+    var bg=foglio('<h3>📄 '+esc(nome)+'</h3><p class="sub">'+Math.max(1,Math.round(blob.size/1024))+' KB · pronto</p><div class="btns">'+(puo?'<button type="button" class="btn pri" data-sh>📤 Condividi (WhatsApp, email, Drive…)</button>':'')+'<a class="btn'+(puo?'':' pri')+'" href="'+u+'" download="'+esc(nome)+'">⬇️ Salva sul telefono</a><a class="btn" href="'+u+'" target="_blank" rel="noopener">👁 Apri</a></div>');
+    var sh=bg.querySelector('[data-sh]'); if(sh) sh.onclick=function(){ navigator.share({files:[file],title:nome}).catch(function(){}); }; }
   catch(e){ toast(e.rete?'Serve la connessione per aprire il PDF':'PDF non trovato: '+e.message,true); }
   b.disabled=false; b.textContent=t; }
 function bin(s){ var b=atob(s), u=new Uint8Array(b.length); for(var i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }

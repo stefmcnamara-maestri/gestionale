@@ -60,3 +60,11 @@ html.smart #pCli .row{grid-template-columns:1fr!important}
 html.smart[data-sp="doc"] .sheetwrap{overflow:visible!important;padding:0!important;max-width:none!important}
 html.smart[data-sp="doc"] #sheet{width:820px!important;min-width:820px!important;max-width:none!important}
 html.smart[data-sp="doc"] #sheet *{max-width:none}
+
+#smPdf{position:fixed;inset:0;z-index:99990;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;font-family:system-ui,-apple-system,sans-serif}
+.smSheet{width:100%;background:#f3f2ee;border-radius:24px 24px 0 0;padding:10px 16px calc(env(safe-area-inset-bottom) + 18px);display:grid;gap:10px;animation:smUp .25s ease-out}
+@keyframes smUp{from{transform:translateY(100%)}}
+.smGrip{width:44px;height:5px;border-radius:9px;background:#d4cfc6;margin:2px auto 6px}.smSheet b{font-size:17px;word-break:break-word}.smSheet small{color:#7a766f;margin-top:-6px}
+.smSheet .smB{display:block;text-align:center;text-decoration:none;background:#fff;color:#1b1b1b;box-shadow:0 2px 8px rgba(0,0,0,.06)}.smSheet .smB.pri{background:#f39a3b}
+#smWait{position:fixed;inset:0;z-index:99991;background:rgba(243,242,238,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;font:700 17px system-ui,sans-serif}
+.smSpin{width:30px;height:30px;border:3px solid #e4dfd6;border-top-color:#f39a3b;border-radius:50%;animation:smG .8s linear infinite}@keyframes smG{to{transform:rotate(360deg)}}
