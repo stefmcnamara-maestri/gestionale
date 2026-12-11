@@ -122,6 +122,7 @@ function vHome(){ if(!D) return {testa:testa('Gestionale'),corpo:'<div class="sp
     +'<button type="button" class="k ro" data-pf="ricontattare"><i>📞</i><b>'+ric.length+'</b><span>da ricontattare (inviati da 7+ gg)</span></button>'
     +'<button type="button" class="k ve" data-pf="lavoro"><i>✅</i><b>'+acc.length+'</b><span>accettati nel '+anno+' · '+eur(acc.reduce(function(s,x){ return s+(+x.p.totale||0); },0))+'</span></button>'
     +'<button type="button" class="k bl" data-pf="lavoro"><i>🛠</i><b>'+lav.length+'</b><span>lavori in corso</span></button></div>'
+    +'<a class="riga" href="../rilievo-misure/v2/" style="margin:0 0 14px"><span class="av" style="background:#6b4fbb">📏</span><span class="rt"><b>Rilievi misure</b><small>Apri l\'app dei rilievi</small></span><span class="chev">›</span></a>'
     +(ric.length?'<div class="sez"><h2>Da ricontattare</h2><button type="button" data-pf="ricontattare">Tutti</button></div><div class="lista">'+ric.slice(0,4).map(rigaPrev).join('')+'</div>':'')
     +(EV.length?'<div class="sez"><h2>Prossimi appuntamenti</h2></div><div class="lista">'+EV.map(function(e){ var d=new Date(e.inizio); return '<div class="ev"><span class="d"><b>'+d.getDate()+'</b><span>'+d.toLocaleDateString('it-IT',{month:'short'})+'</span></span><span class="rt"><b>'+esc(e.titolo||'')+'</b><small>'+(e.tutto?'tutto il giorno':d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}))+(e.luogo?' · '+esc(e.luogo):'')+'</small></span>'+(e.clienteId&&cliente(e.clienteId)?'<button type="button" class="ib" style="box-shadow:none;background:#f6f4ef" data-cli="'+esc(e.clienteId)+'">›</button>':'')+'</div>'; }).join('')+'</div>':'')
     +'<div class="sez"><h2>Clienti recenti</h2><button type="button" data-tab="cli">Tutti</button></div><div class="lista">'+rec.map(rigaCli).join('')+'</div>'
@@ -155,12 +156,14 @@ function vCliente(id){ var c=cliente(id); if(!c) return {testa:testa('Cliente',i
     +(S.length?'<div class="lista" style="padding:16px 14px 4px 18px"><ul class="tl">'+S.map(function(x){ return '<li class="'+(x.tipo==='fase'?'tlf':x.tipo==='nota'?'tln':'')+'"><small>'+esc(dBreve(x.data))+'</small><p>'+esc(x.testo||'')+'</p></li>'; }).join('')+'</ul></div>':'<p class="vuoto">Nessuna nota.</p>')};
 }
 function vAltro(){ return {testa:testa('Altro'), corpo:'<div class="lista">'
+  +'<a class="riga" href="../rilievo-misure/v2/"><span class="av" style="background:#6b4fbb">📏</span><span class="rt"><b>Rilievi misure</b><small>Schede di rilievo, verbali, foto</small></span><span class="chev">›</span></a>'
+  +'<div class="riga" style="opacity:.55"><span class="av" style="background:#8a8a8a">🛒</span><span class="rt"><b>Ecommerce</b><small>In preparazione · kit Somfy e vendite online</small></span></div>'
   +'<a class="riga" href="Configuratore_Preventivi_Completo.html"><span class="av" style="background:#f39a3b">＋</span><span class="rt"><b>Configuratore preventivi</b><small>Nuovo preventivo completo</small></span><span class="chev">›</span></a>'
   +'<a class="riga" href="Dashboard_Clienti.html?completa=1"><span class="av" style="background:#2f7d6d">▦</span><span class="rt"><b>Dashboard completa</b><small>Tutte le funzioni del PC (più pesante)</small></span><span class="chev">›</span></a>'
   +'<button type="button" class="riga" data-agg><span class="av" style="background:#1d4f91">↻</span><span class="rt"><b>Aggiorna i dati</b><small>'+(D&&D.t?'Ultimo: '+new Date(D.t).toLocaleString('it-IT'):'')+'</small></span></button>'
   +'<button type="button" class="riga" data-esci><span class="av" style="background:#b42318">⎋</span><span class="rt"><b>Esci</b><small>Accesso di '+esc(nome())+'</small></span></button></div>'
   +'<p class="ptr" style="margin-top:20px">Gestionale MOL · app '+VER+'</p>'}; }
-var VER='2026-12-11b';
+var VER='2026-12-11c';
 
 /* ---------------- fogli dal basso ---------------- */
 function foglio(html){ chiudiFoglio(true); var bg=document.createElement('div'); bg.className='sheet-bg'; bg.innerHTML='<div class="sheet" role="dialog" aria-modal="true"><div class="grip"></div>'+html+'</div>'; document.body.appendChild(bg);
