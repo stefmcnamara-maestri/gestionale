@@ -135,7 +135,7 @@ async function avvia(){
 }
 /* invito a installare l'app (solo se aperta nel browser) */
 window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); window.__bip=e; if(window.__mostraInst) window.__mostraInst(); });
-function installa(){ if(matchMedia('(display-mode: standalone)').matches || navigator.standalone) return;
+function installa(){ if(matchMedia('(display-mode: standalone)').matches || navigator.standalone || /MOLAndroid/.test(navigator.userAgent)) return;
   try{ if(sessionStorage.getItem('gestInstNo')) return; }catch(e){}
   var mostra=function(){ var o=document.getElementById('gestInst'); if(o) o.remove(); var d=document.createElement('div'); d.id='gestInst';
     d.style.cssText='position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:99990;background:#1b1b1b;color:#fff;border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:center;font:14px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25)';
