@@ -14,8 +14,23 @@ function errore(t){ var e=$('gsErr'); if(!e){ e=document.createElement('div'); e
   e.style.cssText='display:block;position:fixed;left:10px;right:10px;bottom:10px;z-index:99999;background:#fdecea;color:#8a1c12;border-radius:10px;padding:12px 14px;font:13px/1.4 system-ui,sans-serif;white-space:pre-wrap;word-break:break-word';
   e.textContent=t; }
 
+/* ---- indicatore di attività: barra in alto + avviso, così si vede che l'app sta lavorando ---- */
+var ATT={n:0,t:null,txt:''};
+function attStile(){ if(document.getElementById('attSt')) return; var s=document.createElement('style'); s.id='attSt';
+  s.textContent='#attBar{position:fixed;left:0;right:0;top:0;height:3px;z-index:100000;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .2s}#attBar.on{opacity:1}#attBar i{position:absolute;top:0;bottom:0;width:40%;background:#f39a3b;border-radius:3px;animation:attV 1.1s ease-in-out infinite}@keyframes attV{0%{left:-40%}100%{left:100%}}'
+   +'#attPill{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 96px);transform:translate(-50%,20px);z-index:100000;background:#1b1b1b;color:#fff;border-radius:99px;padding:10px 16px 10px 12px;font:600 14px/1.2 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;gap:10px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:88vw}#attPill.on{opacity:1;transform:translate(-50%,0)}#attPill b{width:18px;height:18px;border:2.5px solid rgba(255,255,255,.3);border-top-color:#f39a3b;border-radius:50%;animation:attG .8s linear infinite;flex:none}@keyframes attG{to{transform:rotate(360deg)}}';
+  (document.head||document.documentElement).appendChild(s); }
+function attEl(id,html){ var e=document.getElementById(id); if(!e&&document.body){ e=document.createElement('div'); e.id=id; e.innerHTML=html; document.body.appendChild(e); } return e; }
+function attVia(txt,quieto){ attStile(); ATT.n++; if(!quieto){ ATT.np=(ATT.np||0)+1; ATT.txt=txt||'Carico…'; } var b=attEl('attBar','<i></i>'); if(b) b.classList.add('on');
+  if(quieto) return; clearTimeout(ATT.t); ATT.t=setTimeout(function(){ if(!(ATT.np>0)) return; var p=attEl('attPill','<b></b><span></span>'); if(p){ p.querySelector('span').textContent=ATT.txt; p.classList.add('on'); } },350);
+  var p0=document.getElementById('attPill'); if(p0&&p0.classList.contains('on')) p0.querySelector('span').textContent=ATT.txt; }
+function attFine(quieto){ ATT.n=Math.max(0,ATT.n-1); if(!quieto) ATT.np=Math.max(0,(ATT.np||0)-1); var p=document.getElementById('attPill'); if(!(ATT.np>0)){ clearTimeout(ATT.t); if(p) p.classList.remove('on'); } if(ATT.n) return; var b=document.getElementById('attBar'); if(b) b.classList.remove('on'); }
+function attAvvolgi(pr,txt,quieto){ attVia(txt,quieto); return Promise.resolve(pr).then(function(r){ attFine(quieto); return r; },function(e){ attFine(quieto); throw e; }); }
+
+var ATT_TXT={gLeggi:'Carico i dati…',gScrivi:'Salvo…',gElimina:'Elimino…',gCartella:'Preparo la cartella…'};
+function rpc(f,a){ return attAvvolgi(rpc0(f,a), ATT_TXT[f]||'Carico…', f==='gElenca'); }
 /* ---------- chiamate allo script ---------- */
-function rpc(f, a){
+function rpc0(f, a){
   return fetch(API, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({f:f, a:a||[]}), redirect:'follow'})
     .then(function(r){ if(!r.ok) throw new Error('Server non raggiungibile ('+r.status+')'); return r.json(); }, function(){ var e=new Error('Connessione assente'); e.rete=true; throw e; })
     .then(function(j){ if(j && j.ok) return j.r; var e=new Error(j&&j.errore||'Errore dal server'); e.codice=j&&j.codice;

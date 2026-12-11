@@ -19,8 +19,23 @@ var colore=function(s){ var h=0; String(s).split('').forEach(function(c){ h=(h*3
 var av=function(n,cls){ return '<span class="av '+(cls||'')+'" style="background:'+colore(n)+'">'+esc(ini(n))+'</span>'; };
 function toast(t,bad){ var o=document.querySelector('.toast'); if(o) o.remove(); var d=document.createElement('div'); d.className='toast'+(bad?' bad':''); d.textContent=t; document.body.appendChild(d); setTimeout(function(){ d.remove(); },3200); }
 
+/* ---- indicatore di attività: barra in alto + avviso, così si vede che l'app sta lavorando ---- */
+var ATT={n:0,t:null,txt:''};
+function attStile(){ if(document.getElementById('attSt')) return; var s=document.createElement('style'); s.id='attSt';
+  s.textContent='#attBar{position:fixed;left:0;right:0;top:0;height:3px;z-index:100000;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .2s}#attBar.on{opacity:1}#attBar i{position:absolute;top:0;bottom:0;width:40%;background:#f39a3b;border-radius:3px;animation:attV 1.1s ease-in-out infinite}@keyframes attV{0%{left:-40%}100%{left:100%}}'
+   +'#attPill{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 96px);transform:translate(-50%,20px);z-index:100000;background:#1b1b1b;color:#fff;border-radius:99px;padding:10px 16px 10px 12px;font:600 14px/1.2 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;gap:10px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:88vw}#attPill.on{opacity:1;transform:translate(-50%,0)}#attPill b{width:18px;height:18px;border:2.5px solid rgba(255,255,255,.3);border-top-color:#f39a3b;border-radius:50%;animation:attG .8s linear infinite;flex:none}@keyframes attG{to{transform:rotate(360deg)}}';
+  (document.head||document.documentElement).appendChild(s); }
+function attEl(id,html){ var e=document.getElementById(id); if(!e&&document.body){ e=document.createElement('div'); e.id=id; e.innerHTML=html; document.body.appendChild(e); } return e; }
+function attVia(txt,quieto){ attStile(); ATT.n++; if(!quieto){ ATT.np=(ATT.np||0)+1; ATT.txt=txt||'Carico…'; } var b=attEl('attBar','<i></i>'); if(b) b.classList.add('on');
+  if(quieto) return; clearTimeout(ATT.t); ATT.t=setTimeout(function(){ if(!(ATT.np>0)) return; var p=attEl('attPill','<b></b><span></span>'); if(p){ p.querySelector('span').textContent=ATT.txt; p.classList.add('on'); } },350);
+  var p0=document.getElementById('attPill'); if(p0&&p0.classList.contains('on')) p0.querySelector('span').textContent=ATT.txt; }
+function attFine(quieto){ ATT.n=Math.max(0,ATT.n-1); if(!quieto) ATT.np=Math.max(0,(ATT.np||0)-1); var p=document.getElementById('attPill'); if(!(ATT.np>0)){ clearTimeout(ATT.t); if(p) p.classList.remove('on'); } if(ATT.n) return; var b=document.getElementById('attBar'); if(b) b.classList.remove('on'); }
+function attAvvolgi(pr,txt,quieto){ attVia(txt,quieto); return Promise.resolve(pr).then(function(r){ attFine(quieto); return r; },function(e){ attFine(quieto); throw e; }); }
+
+var ATT_TXT={gClienti:'Aggiorno clienti e preventivi…',gModifica:'Salvo…',gLeggi:'Scarico il PDF…',gLogin:'Controllo il PIN…'};
+function rpc(f,a,ms){ return attAvvolgi(rpc0(f,a,ms), ATT_TXT[f]||'Carico…', f==='gClienti'&&!!D); }
 /* ---------------- script ---------------- */
-function rpc(f,a,ms){ var ctl=('AbortController' in window)?new AbortController():null, tm=ctl&&ms?setTimeout(function(){ ctl.abort(); },ms):null;
+function rpc0(f,a,ms){ var ctl=('AbortController' in window)?new AbortController():null, tm=ctl&&ms?setTimeout(function(){ ctl.abort(); },ms):null;
   return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({f:f,a:a||[]}),redirect:'follow',signal:ctl?ctl.signal:undefined})
     .then(function(r){ clearTimeout(tm); if(!r.ok) throw new Error('Server non raggiungibile ('+r.status+')'); return r.json(); }, function(){ clearTimeout(tm); var e=new Error('Connessione assente'); e.rete=true; throw e; })
     .then(function(j){ if(j&&j.ok) return j.r; var e=new Error(j&&j.errore||'Errore dal server'); e.codice=j&&j.codice; if(e.codice==='login'){ try{ localStorage.removeItem(TK); }catch(_){} } throw e; }); }
@@ -145,7 +160,7 @@ function vAltro(){ return {testa:testa('Altro'), corpo:'<div class="lista">'
   +'<button type="button" class="riga" data-agg><span class="av" style="background:#1d4f91">↻</span><span class="rt"><b>Aggiorna i dati</b><small>'+(D&&D.t?'Ultimo: '+new Date(D.t).toLocaleString('it-IT'):'')+'</small></span></button>'
   +'<button type="button" class="riga" data-esci><span class="av" style="background:#b42318">⎋</span><span class="rt"><b>Esci</b><small>Accesso di '+esc(nome())+'</small></span></button></div>'
   +'<p class="ptr" style="margin-top:20px">Gestionale MOL · app '+VER+'</p>'}; }
-var VER='2026-12-10';
+var VER='2026-12-11';
 
 /* ---------------- fogli dal basso ---------------- */
 function foglio(html){ chiudiFoglio(true); var bg=document.createElement('div'); bg.className='sheet-bg'; bg.innerHTML='<div class="sheet" role="dialog" aria-modal="true"><div class="grip"></div>'+html+'</div>'; document.body.appendChild(bg);
@@ -182,6 +197,10 @@ function foglioScegli(){ var bg=foglio('<h3>Per quale cliente?</h3><div class="c
   i.oninput=giro; giro(); setTimeout(function(){ i.focus(); },300); }
 
 /* ---------------- tocchi ---------------- */
+document.addEventListener('click',function(e){ var a=e.target.closest&&e.target.closest('a[href$=".html"],a[href*=".html#"],a[href*=".html?"]'); if(!a) return;
+  var cfg=/Configuratore/.test(a.getAttribute('href')), o=document.createElement('div'); o.className='apro';
+  o.innerHTML='<div class="spin"></div><b>'+(cfg?'Apro il configuratore…':'Apro la dashboard completa…')+'</b><span>'+(cfg?'La prima volta si scarica (circa 20 MB): può volerci un minuto.':'Un attimo…')+'</span>'; document.body.appendChild(o); });
+window.addEventListener('pageshow',function(){ document.querySelectorAll('.apro').forEach(function(x){ x.remove(); }); });
 document.addEventListener('click',function(e){ var b=e.target.closest('[data-tab],[data-cli],[data-prev],[data-pf],[data-agg],[data-indietro],[data-nuovo],[data-nuovoper],[data-nota],[data-modcli],[data-esci]'); if(!b||b.closest('.sheet')&&!b.dataset.cli) return; var d=b.dataset;
   if(d.tab){ vai(d.tab); return; }
   if(d.cli){ chiudiFoglio(); apri({t:'cliente',id:d.cli}); return; }
