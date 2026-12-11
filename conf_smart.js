@@ -12,6 +12,9 @@ var $=function(id){ return document.getElementById(id); };
 var esc=function(t){ return String(t==null?'':t).replace(/[&<>"]/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
 var eurF=function(v){ try{ return g('eur')(v); }catch(e){ return (+v||0).toFixed(2)+' €'; } };
 function righe(){ var q=g('quote'); return q&&q.righe||[]; }
+/* schede prodotto in PDF (es. Schüco SoftSlide): sono già dentro il configuratore; nell'archivio le pagine non si salvano,
+   quindi quando si riapre un preventivo le ripesco da lì, altrimenti il PDF esce senza scheda */
+function schedeIncluse(){ try{ var S=g('SCHEDE_PDF')||[], q=g('quote'), n=0; ((q&&q.allegati)||[]).forEach(function(a){ if(a.schPdf && !(a.pagine||[]).length){ var x=S.find(function(z){ return z.id===a.schPdf; }); if(x&&x.pagine){ a.pagine=x.pagine.slice(); n++; } } }); return n; }catch(e){ return 0; } }
 function tot(){ try{ return g('totali')(); }catch(e){ return {totale:0}; } }
 function vibra(){ try{ navigator.vibrate&&navigator.vibrate(12); }catch(e){} }
 
@@ -26,6 +29,8 @@ function monta(){
   /* se l'app ha aperto un preventivo esistente si parte dal carrello */
   var nuovo=/(^|[#&?])nuovo=1/.test(location.hash+location.search);
   if(righe().length && !nuovo) apriCarrello(); else { vai('cli',true); if(nuovo && righe().length){ var bn=$('bNuovoTop'); if(bn) bn.click(); } }
+  /* stampa con schede: sul telefono niente anteprima del PC (non funziona), sempre il foglio PDF dell'app */
+  window.__pdfSmart=pdfSmart; try{ (0,eval)('stampaPdf=function(){ return window.__pdfSmart(); }'); }catch(e){}
   setInterval(giro,400); giro();
   return true;
 }
@@ -67,7 +72,7 @@ function disegnaCarrello(){ var v=$('smCartV'); if(!v) return; var R=righe(), t=
      +'<button type="button" class="smExtra" data-sm="extra"><span>📎</span><span><b>Schede prodotto, informative e allegati</b><small>'+((q.allegati||[]).length?(q.allegati||[]).length+' allegati · ':'')+'anche sconto, pagamento, bonus e motivo</small></span><i>›</i></button>'
      +'<div class="smAzioni"><button type="button" data-sm="doc">📄 Vedi il preventivo</button><button type="button" data-sm="pdf">🖨 Stampa / PDF</button><button type="button" data-sm="avvisa">📣 Avvisa il cliente</button><button type="button" data-sm="nuovo">✚ Nuovo preventivo</button></div>':'');
   disegnaBarra(); }
-function giro(){ var R=righe(), n=R.length, att=!!g('attivo'), N=$('smN'); if(N){ N.textContent=n; N.hidden=!n; }
+function giro(){ if(window.print!==pdfSmart) window.print=pdfSmart; if(schedeIncluse()){ try{ g('salvaBozza')(); g('renderPrev')(); }catch(e){} } var R=righe(), n=R.length, att=!!g('attivo'), N=$('smN'); if(N){ N.textContent=n; N.hidden=!n; }
   var q=g('quote')||{}, T=$('smTitolo'), S=$('smSub'); if(T) T.textContent=q.numero||'Nuovo preventivo'; if(S) S.textContent=(q.cliente&&q.cliente.nome)||'';
   if(ultN>=0 && n>ultN && vista==='conf'){ ultN=n; apriCarrello(); vibra(); return; }
   if(n!==ultN){ ultN=n; if(vista==='cart') disegnaCarrello(); }
@@ -107,7 +112,7 @@ function foglioPdf(blob,nome){ var o=document.getElementById('smPdf'); if(o) o.r
   document.body.appendChild(o);
   o.addEventListener('click',function(e){ if(e.target===o||e.target.closest('[data-pdfx]')){ o.remove(); return; }
     if(e.target.closest('[data-pdfsh]')) navigator.share({files:[file],title:nome}).catch(function(x){ if(!x||x.name!=='AbortError') alert('Condivisione non riuscita: '+(x&&x.message||x)); }); }); }
-async function pdfSmart(){ var f=g('pdfPreventivo'); if(typeof f!=='function'){ try{ return g('stampaPdf')(); }catch(e){ return; } }
+async function pdfSmart(){ if(schedeIncluse()){ try{ g('salvaBozza')(); }catch(e){} } var f=g('pdfPreventivo'); if(typeof f!=='function'){ try{ return g('stampaPdf')(); }catch(e){ return; } }
   attesa(true); try{ var b=await f(); var nome=(function(){ try{ return g('nomeDoc')(); }catch(e){ return 'Preventivo'; } })()+'.pdf'; attesa(false); foglioPdf(b,nome); }
   catch(e){ attesa(false); alert('PDF non riuscito: '+(e&&e.message||e)); } }
 function attesa(on){ var w=document.getElementById('smWait'); if(!on){ if(w) w.remove(); return; } if(w) return; w=document.createElement('div'); w.id='smWait'; w.innerHTML='<div class="smSpin"></div><b>Preparo il PDF…</b>'; document.body.appendChild(w); }
