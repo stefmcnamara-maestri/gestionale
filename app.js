@@ -163,7 +163,9 @@ function vAltro(){ return {testa:testa('Altro'), corpo:'<div class="lista">'
   +'<button type="button" class="riga" data-agg><span class="av" style="background:#1d4f91">↻</span><span class="rt"><b>Aggiorna i dati</b><small>'+(D&&D.t?'Ultimo: '+new Date(D.t).toLocaleString('it-IT'):'')+'</small></span></button>'
   +'<button type="button" class="riga" data-esci><span class="av" style="background:#b42318">⎋</span><span class="rt"><b>Esci</b><small>Accesso di '+esc(nome())+'</small></span></button></div>'
   +'<p class="ptr" style="margin-top:20px">Gestionale MOL · app '+VER+'</p>'}; }
-var VER='2026-12-11c';
+var VER='2026-12-11d';
+/* app Android: ritorno dal configuratore (che resta aperto in sottofondo) → tolgo l'avviso e aggiorno i dati */
+window.MOL_RITORNO=function(){ document.querySelectorAll('.apro').forEach(function(e){ e.remove(); }); try{ aggiorna(true); }catch(e){} };
 
 /* ---------------- fogli dal basso ---------------- */
 function foglio(html){ chiudiFoglio(true); var bg=document.createElement('div'); bg.className='sheet-bg'; bg.innerHTML='<div class="sheet" role="dialog" aria-modal="true"><div class="grip"></div>'+html+'</div>'; document.body.appendChild(bg);

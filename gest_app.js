@@ -39,7 +39,21 @@ function rpc0(f, a){
 window.GEST = { rpc: rpc, esci: function(){ try{ localStorage.removeItem(TK); }catch(e){} location.reload(); }, nome: function(){ try{ return localStorage.getItem(NM)||''; }catch(e){ return ''; } } };
 
 /* ---------- PLANETARIO come cartella ---------- */
-var LISTE = new Map(), CONT = new Map(), TTL = 15000;
+var LISTE = new Map(), CONT = new Map(), TTL = 60000;
+/* copia dei file di PLANETARIO nel telefono (IndexedDB): si riscaricano solo se sul Drive sono cambiati */
+var FDB=null; function fdb(){ return FDB||(FDB=db()); }
+/* impronta dell'archivio senza la data generale "agg" (cambia a ogni salvataggio anche se i dati sono uguali) */
+function impronta(u){ var t=new TextDecoder().decode(u).replace(/\n "agg": "[^"]*",?/, ''); return sha(new TextEncoder().encode(t)); }
+function sha(u){ return crypto.subtle.digest('SHA-1', u).then(function(h){ return Array.from(new Uint8Array(h)).map(function(b){ return ('0'+b.toString(16)).slice(-2); }).join(''); }); }
+var NOTI=new Map(), SALTA=null, INATTESA=new Map(), CODA=Promise.resolve(), INVIO=0;
+/* salvataggi pesanti (archivio clienti e sue copie) in coda, in sottofondo: l'app non resta ferma ad aspettare il Drive */
+function inCoda(p, u, dir){ var nuovo=!INATTESA.has(p); INATTESA.set(p,u); invalida(dir); if(!nuovo) return; INVIO++;
+  CODA=CODA.then(function(){ var x=INATTESA.get(p); INATTESA.delete(p);
+    var prova=function(t){ return attAvvolgi(rpc0('gScrivi',[tok(), p, byteAb64(x), {b64:true}]), 'Salvo sul Drive…').then(function(){
+        return fdb().then(function(d){ scrivi(d,'f:'+p,{m:null, s:x.length, mine:true, wt:Date.now(), t:'application/json', buf:x.buffer.slice(x.byteOffset, x.byteOffset+x.byteLength)}); }); },
+      function(e){ if(e.codice==='login'||t>=4) { errore('Salvataggio sul Drive non riuscito ('+p+'): '+(e.message||e)+'\nI dati restano nel telefono e si salvano alla prossima apertura.'); return; } return new Promise(function(r){ setTimeout(r,3000*(t+1)); }).then(function(){ return prova(t+1); }); }); };
+    return prova(0); }).then(function(){ INVIO--; invalida(dir); CONT.delete(p); }, function(){ INVIO--; }); }
+function guardiaUscita(){ window.addEventListener('beforeunload', function(e){ if(INVIO>0){ e.preventDefault(); e.returnValue='Salvataggio in corso'; return 'Salvataggio in corso'; } }); }
 function unisciP(a,b){ return a ? a+'/'+b : b; }
 function nonTrovato(n){ var e = new Error('Non trovato: '+n); e.name='NotFoundError'; return e; }
 function lista(p, fresca){ var c=LISTE.get(p); if(c && !fresca && Date.now()-c.t<TTL) return c.pr;
@@ -55,8 +69,16 @@ function RFile(dir, nome){ this.kind='file'; this.name=nome; this._d=dir; this._
 RFile.prototype.queryPermission = RFile.prototype.requestPermission = function(){ return Promise.resolve('granted'); };
 RFile.prototype.isSameEntry = function(o){ return Promise.resolve(!!o && o._p===this._p); };
 RFile.prototype.getFile = async function(){
+  if(INATTESA.has(this._p)) return new File([INATTESA.get(this._p)], this.name, {type:'application/json', lastModified:Date.now()});
   var L = await lista(this._d), e = L.find(function(x){ return x.k==='f' && x.n===this.name; }, this); if(!e) throw nonTrovato(this.name);
-  var c = CONT.get(this._p); if(!c || c.m!==e.m){ var r=await leggiTutto(this._p); c={m:e.m, parti:r.parti, t:r.t}; if(e.s < 3e6) CONT.set(this._p,c); }
+  var c = CONT.get(this._p);
+  if(!c || c.m!==e.m){ var d=await fdb(), pc=await leggi(d,'f:'+this._p);
+    if(pc && pc.buf && (pc.m===e.m && pc.s===e.s || pc.mine && pc.s===e.s && e.m>=pc.wt-180000)){ c={m:e.m, parti:[pc.buf], t:pc.t};
+      if(pc.m!==e.m){ pc.m=e.m; pc.mine=false; scrivi(d,'f:'+this._p,pc); } }
+    else { var r=await leggiTutto(this._p); c={m:e.m, parti:r.parti, t:r.t};
+      if(e.s < 25e6){ var ab=await new Blob(r.parti).arrayBuffer(); scrivi(d,'f:'+this._p,{m:e.m, s:e.s, t:r.t, buf:ab}); } }
+    if(e.s < 25e6) CONT.set(this._p,c); }
+  if(/(^|\/)DATI\/crm\.json$/.test(this._p)){ try{ NOTI.set(this._p, await impronta(new Uint8Array(await new Blob(c.parti).arrayBuffer()))); }catch(_){} }
   return new File(c.parti, this.name, {type:c.t||'', lastModified:e.m});
 };
 RFile.prototype.createWritable = async function(){ var self=this, pezzi=[];
@@ -65,6 +87,11 @@ RFile.prototype.createWritable = async function(){ var self=this, pezzi=[];
       if(d && !dati(d) && typeof d==='object'){ if(d.type==='write') d=d.data; else return; } if(d==null) return; pezzi.push(d); },
     seek: async function(){}, truncate: async function(n){ if(!n) pezzi=[]; }, abort: async function(){ pezzi=[]; },
     close: async function(){ var b = new Blob(pezzi), u = new Uint8Array(await b.arrayBuffer()); if(!u.length && /\.pdf$/i.test(self._p)) throw new Error('PDF vuoto: non salvato');
+      var crm=/(^|\/)DATI\/crm\.json$/.test(self._p), bk=/(^|\/)DATI\/backup\/crm_[^\/]*\.json$/.test(self._p);
+      if(crm||bk){ var h=null; try{ h=await impronta(u); }catch(_){}
+        if(crm){ if(h && NOTI.get(self._p)===h){ SALTA=h; return; } /* uguale a quello sul Drive: non lo rimando */
+          if(h) NOTI.set(self._p,h); SALTA=null; CONT.delete(self._p); inCoda(self._p,u,self._d); return; }
+        if(h && h===SALTA) return; inCoda(self._p,u,self._d); return; }
       await rpc('gScrivi',[tok(), self._p, byteAb64(u), {b64:true}]); CONT.delete(self._p); invalida(self._d); } };
 };
 function RDir(p, nome){ this.kind='directory'; this.name=nome; this._p=p; }
@@ -106,25 +133,50 @@ async function avvia(){
   if(!API){ errore('Manca l’indirizzo dello script Gestionale (config.js)'); return; }
   if(!tok()) await login();
   var d=await db(), c=await leggi(d,PAGINA), R=null;
+  if(!c){ c=await dallApp(PAGINA); }
+  if(c && navigator.onLine!==false){ /* copia già nel telefono: apro subito, il controllo delle novità va in sottofondo */
+    var pr=rpc('gElenca',[tok(), '']); pr.catch(function(){});
+    LISTE.set('',{t:Date.now(), pr:pr});
+    pr.then(function(R2){ precarica(); var vf2=verFn(R2); if(c.v===vf2(PAGINA) && (c.deps||[]).every(function(n){ return c.dv[n]===vf2(n); })) return;
+      if(c.s0 && vf2(PAGINA).split('-')[1]===String(c.s0) && (c.deps||[]).every(function(n){ return vf2(n)==='manca'; })){ c.v=vf2(PAGINA); c.dv={}; (c.deps||[]).forEach(function(n){ c.dv[n]='manca'; }); delete c.s0; scrivi(d,PAGINA,c); return; }
+      setTimeout(function(){ scaricaPagina(R2,false).then(function(rec){ scrivi(d,PAGINA,rec); avvisoAgg(); }).catch(function(){}); }, 6000); },
+      function(e){ if(e.codice==='login'){ try{ localStorage.removeItem(TK); }catch(_){} location.reload(); } });
+    apri(c.h); return; }
   try{ R = await rpc('gElenca',[tok(), '']); }
   catch(e){ if(e.codice==='login'){ await login(); return avvia(); }
     if(!c) throw e; msg('Senza connessione: uso la copia salvata'); }
   /* versione = pagina + script che la pagina carica dalla cartella (es. Catalogo_ordini.js) */
-  var vf=function(n){ var x=R&&R.find(function(y){ return y.k==='f' && y.n===n; }); return x ? x.m+'-'+x.s : 'manca'; };
-  var html, deps;
+  LISTE.set('',{t:Date.now(), pr:Promise.resolve(R)}); precarica();
+  var vf=verFn(R), html;
   if(!R || (c && c.v===vf(PAGINA) && (c.deps||[]).every(function(n){ return c.dv[n]===vf(n); }))){ html=c.h; }
-  else { if(vf(PAGINA)==='manca') throw new Error('In PLANETARIO non trovo '+PAGINA);
-    msg(c?'Scarico l’aggiornamento…':'Scarico l’app (solo la prima volta)…'); bar(.03);
-    var x=await rpc('gLeggi',[tok(), PAGINA, 0]), parti=[b64aByte(x.b64)]; bar(1/x.tot);
-    for(var i=1;i<x.tot;i++){ var y=await rpc('gLeggi',[tok(), PAGINA, i]); parti.push(b64aByte(y.b64)); bar((i+1)/x.tot); }
+  else { var rec=await scaricaPagina(R,true); scrivi(d,PAGINA,rec); html=rec.h; }
+  apri(html);
+}
+function verFn(R){ return function(n){ var x=R&&R.find(function(y){ return y.k==='f' && y.n===n; }); return x ? x.m+'-'+x.s : 'manca'; }; }
+/* intanto che la pagina si apre, chiedo già al Drive gli elenchi che servono all'archivio */
+function precarica(){ ['DATI','DATI/rilievi_esterni','DATI/backup'].forEach(function(p){ lista(p).catch(function(){}); }); }
+/* pagina già pronta dentro l'app Android (prima installazione) */
+async function dallApp(n){ if(!/MOLAndroid/.test(navigator.userAgent)) return null;
+  try{ var m=await fetch('__apk/'+n+'.json'); if(!m.ok) return null; var meta=await m.json(); var r=await fetch('__apk/'+n); if(!r.ok) return null;
+    return {v:'apk', s0:meta.s, h:await r.text(), deps:meta.deps||[], dv:{}}; }catch(e){ return null; } }
+async function scaricaPagina(R, avanti){ var vf=verFn(R), html, deps;
+    if(vf(PAGINA)==='manca') throw new Error('In PLANETARIO non trovo '+PAGINA);
+    var lg=avanti?rpc:rpc0;
+    if(avanti){ msg('Scarico l’app (solo la prima volta)…'); bar(.03); }
+    var x=await lg('gLeggi',[tok(), PAGINA, 0]), parti=[b64aByte(x.b64)]; if(avanti) bar(1/x.tot);
+    for(var i=1;i<x.tot;i++){ var y=await lg('gLeggi',[tok(), PAGINA, i]); parti.push(b64aByte(y.b64)); if(avanti) bar((i+1)/x.tot); }
     html = await new Blob(parti).text();
     deps=[]; html.replace(/<script src="([\w.-]+\.js)"><\/script>/g, function(m,n){ if(deps.indexOf(n)<0) deps.push(n); return m; });
     var dv={}, testi={};
-    for(var k=0;k<deps.length;k++){ var n=deps[k]; dv[n]=vf(n); if(dv[n]==='manca'){ testi[n]=''; continue; } msg('Scarico '+n+'…');
-      var z=await rpc('gLeggi',[tok(), n, 0]), pz=[b64aByte(z.b64)]; for(var j=1;j<z.tot;j++){ var w=await rpc('gLeggi',[tok(), n, j]); pz.push(b64aByte(w.b64)); }
+    for(var k=0;k<deps.length;k++){ var n=deps[k]; dv[n]=vf(n); if(dv[n]==='manca'){ testi[n]=''; continue; } if(avanti) msg('Scarico '+n+'…');
+      var z=await lg('gLeggi',[tok(), n, 0]), pz=[b64aByte(z.b64)]; for(var j=1;j<z.tot;j++){ var w=await lg('gLeggi',[tok(), n, j]); pz.push(b64aByte(w.b64)); }
       testi[n]=await new Blob(pz).text(); }
     html = html.replace(/<script src="([\w.-]+\.js)"><\/script>/g, function(m,n){ return n in testi ? '<script>'+testi[n].replace(/<\/script/gi,'<\\/script')+'<\/script>' : m; });
-    scrivi(d,PAGINA,{v:vf(PAGINA), h:html, deps:deps, dv:dv}); }
+    return {v:vf(PAGINA), h:html, deps:deps, dv:dv}; }
+function avvisoAgg(){ try{ var t=document.createElement('div'); t.textContent='✓ Aggiornamento scaricato: sarà attivo alla prossima apertura';
+  t.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 150px);z-index:100001;background:#1b1b1b;color:#fff;border-radius:99px;padding:10px 16px;font:600 13px system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25)';
+  document.body.appendChild(t); setTimeout(function(){ t.remove(); },5000); }catch(e){} }
+function apri(html){
   msg('Avvio…');
   /* dentro l'app: segno la modalità e il nome di chi usa il telefono, prima di tutti gli script della pagina */
   var pre = '<script>window.MODO_APP=true;window.CRM_OPERATORE_APP='+JSON.stringify(GEST.nome())+';<\/script><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#ffffff"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="stylesheet" href="app_mobile.css">';
@@ -150,7 +202,7 @@ function installa(){ if(matchMedia('(display-mode: standalone)').matches || navi
   setTimeout(mostra, window.__bip?500:5000); }
 /* link interni (dashboard ⇄ preventivatore) nella stessa finestra dell'app */
 function dopo(){
-  installa();
+  installa(); guardiaUscita();
   var interna=function(u){ try{ var x=new URL(u, location.href); return x.origin===location.origin && /\.html$/i.test(x.pathname) ? x : null; }catch(e){ return null; } };
   document.addEventListener('click', function(ev){ var a=ev.target.closest && ev.target.closest('a[target="_blank"]'); if(!a) return; var x=interna(a.getAttribute('href')); if(x){ ev.preventDefault(); location.href=x.href; } }, true);
   var wo=window.open; window.open=function(u,t,f){ var x=u && interna(u); if(x){ location.href=x.href; return window; } return wo.apply(window, arguments); };

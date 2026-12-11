@@ -82,7 +82,7 @@ document.addEventListener('click',function(e){ if(e.target.closest&&e.target.clo
 document.addEventListener('click',function(e){ var b=e.target.closest&&e.target.closest('[data-sp],[data-sm]'); if(!b||!b.closest('#smTop,#smSteps,#smBot,#smCartV')) return;
   if(b.dataset.sp){ vai(b.dataset.sp); return; }
   var a=b.dataset.sm, click=function(id){ var x=$(id); if(x) x.click(); };
-  if(a==='esci'){ if(vista==='doc'||vista==='extra'){ apriCarrello(); return; } if(vista==='cart' || passo==='cli'){ location.href='app.html'; return; } var i=PASSI.findIndex(function(p){ return p[0]===passo; }); vai(PASSI[Math.max(0,i-1)][0]); return; }
+  if(a==='esci'){ if(vista==='doc'||vista==='extra'){ apriCarrello(); return; } if(vista==='cart' || passo==='cli'){ if(window.MOLAndroid&&MOLAndroid.chiudiConf){ MOLAndroid.chiudiConf(); return; } location.href='app.html'; return; } var i=PASSI.findIndex(function(p){ return p[0]===passo; }); vai(PASSI[Math.max(0,i-1)][0]); return; }
   if(a==='cart'){ apriCarrello(); return; }
   if(a==='add'){ click('bAddNow'); return; }
   if(a==='salva'){ click('bSave'); return; }
@@ -112,5 +112,23 @@ async function pdfSmart(){ var f=g('pdfPreventivo'); if(typeof f!=='function'){ 
   catch(e){ attesa(false); alert('PDF non riuscito: '+(e&&e.message||e)); } }
 function attesa(on){ var w=document.getElementById('smWait'); if(!on){ if(w) w.remove(); return; } if(w) return; w=document.createElement('div'); w.id='smWait'; w.innerHTML='<div class="smSpin"></div><b>Preparo il PDF…</b>'; document.body.appendChild(w); }
 window.print=function(){ pdfSmart(); };
-var t0=setInterval(function(){ if(monta()) clearInterval(t0); },150);
+var t0=setInterval(function(){ if(monta()){ clearInterval(t0); try{ window.MOLAndroid&&MOLAndroid.confPronto&&MOLAndroid.confPronto(); }catch(e){} } },150);
+/* app Android: il configuratore resta aperto in sottofondo; l'app chiede di aprire un preventivo (o uno nuovo) senza ricaricare la pagina */
+window.MOL_APRI=function(h){ var P=new URLSearchParams(String(h||'').replace(/^#/,'')), cid=P.get('cliente'), pid=P.get('preventivo'), nuovo=P.get('nuovo')==='1';
+  var CRM=g('CRM'); attesa0(true);
+  return Promise.resolve(CRM&&CRM.avvia&&CRM.avvia()).catch(function(){}).then(function(){
+    var c=cid&&CRM?CRM.cliente(cid):null, nP=g('nuovoPreventivo'), toast=g('toast')||function(){};
+    (0,eval)('editIdx=-1;attivo=false;');
+    var p=c&&pid?CRM.preventivo(c,pid):null, q;
+    if(p&&p.quote){ q=Object.assign(nP(), JSON.parse(JSON.stringify(p.quote))); q.clienteId=c.id; window.__molQ=q; (0,eval)('quote=window.__molQ'); delete window.__molQ;
+      try{ g('recuperaAllegati')(c,p); }catch(e){} toast('Preventivo '+(p.numero||'')+' aperto'); }
+    else { try{ g('nuovoDaZero')(); }catch(e){ window.__molQ=nP(); (0,eval)('quote=window.__molQ'); delete window.__molQ; }
+      q=g('quote');
+      if(p){ q.id=p.id; if(p.titolo) q.motivo={titolo:'', testo:p.titolo}; }
+      if(c){ q.clienteId=c.id; Object.assign(q.cliente,{nome:c.nome,indirizzo:c.indirizzo||'',tel:c.tel||'',email:c.email||'',cf:c.cf||'',cantiere:c.cantiere||''}); } }
+    try{ g('salvaBozza')(); }catch(e){} try{ g('renderAll')(); }catch(e){ try{ g('renderMini')(); g('renderCliente')(); }catch(_){} }
+    attesa0(false);
+    if(p&&p.quote&&righe().length) apriCarrello(); else vai(c?'prod':'cli',true);
+  }); };
+function attesa0(on){ var w=document.getElementById('smWait'); if(!on){ if(w) w.remove(); return; } if(w) return; w=document.createElement('div'); w.id='smWait'; w.innerHTML='<div class="smSpin"></div><b>Apro…</b>'; document.body.appendChild(w); }
 })();
