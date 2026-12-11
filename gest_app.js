@@ -202,7 +202,7 @@ function installa(){ if(matchMedia('(display-mode: standalone)').matches || navi
   setTimeout(mostra, window.__bip?500:5000); }
 /* link interni (dashboard ⇄ preventivatore) nella stessa finestra dell'app */
 function dopo(){
-  installa(); guardiaUscita();
+  installa(); guardiaUscita(); try{ window.MOLAndroid&&MOLAndroid.pagina&&MOLAndroid.pagina(); }catch(e){}
   var interna=function(u){ try{ var x=new URL(u, location.href); return x.origin===location.origin && /\.html$/i.test(x.pathname) ? x : null; }catch(e){ return null; } };
   document.addEventListener('click', function(ev){ var a=ev.target.closest && ev.target.closest('a[target="_blank"]'); if(!a) return; var x=interna(a.getAttribute('href')); if(x){ ev.preventDefault(); location.href=x.href; } }, true);
   var wo=window.open; window.open=function(u,t,f){ var x=u && interna(u); if(x){ location.href=x.href; return window; } return wo.apply(window, arguments); };
