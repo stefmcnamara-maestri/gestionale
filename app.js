@@ -58,10 +58,10 @@ function daRicontattare(x){ var p=x.p; if(p.perso||fIdx(p)!==2) return false; va
 function ultimaAtt(c){ return [c.agg].concat((c.preventivi||[]).map(function(p){ return p.agg; })).filter(Boolean).sort().pop()||c.creato||''; }
 
 async function aggiorna(silenzioso){ if(carico||!tok()) return; carico=true; segnaStato();
-  try{ var r=await rpc('gClienti',[tok()],40000); r.t=Date.now(); D=r; ls.set(DK,D); online=true; await svuota(); if(!silenzioso) toast('✓ Aggiornato'); }
+  try{ var r=await rpc('gClienti',[tok()],40000); r.t=Date.now(); r.incarichi=(D&&D.incarichi)||[]; D=r; ls.set(DK,D); online=true; await svuota(); caricaInc(); svuotaInc(); if(!silenzioso) toast('✓ Aggiornato'); }
   catch(e){ if(e.codice==='login'){ carico=false; return login(); } online=!e.rete; if(!silenzioso || !D) toast(e.rete?'Senza rete: vedi l’ultima copia salvata':e.message,true); }
   carico=false; segnaStato(); ridisegna(); }
-function segnaStato(){ var o=document.querySelector('.stato'); var q=(ls.get(QK)||[]).length, t=carico?'Aggiorno…':!online?'Offline'+(q?' · '+q+' da inviare':''):q?q+' modifiche da inviare':'';
+function segnaStato(){ var o=document.querySelector('.stato'); var q=(ls.get(QK)||[]).length+(ls.get(IQK)||[]).length, t=carico?'Aggiorno…':!online?'Offline'+(q?' · '+q+' da inviare':''):q?q+' modifiche da inviare':'';
   if(!t){ if(o) o.remove(); return; } if(!o){ o=document.createElement('div'); o.className='stato'; document.body.appendChild(o); } o.textContent=t; }
 
 /* modifiche: subito sul telefono, poi allo script (anche più tardi, se manca la rete) */
@@ -128,6 +128,7 @@ function vHome(){ if(!D) return {testa:testa('Gestionale'),corpo:'<div class="sp
     +'<button type="button" class="k ve" data-pf="lavoro"><i>✅</i><b>'+acc.length+'</b><span>accettati nel '+anno+' · '+eur(acc.reduce(function(s,x){ return s+(+x.p.totale||0); },0))+'</span></button>'
     +'<button type="button" class="k bl" data-pf="lavoro"><i>🛠</i><b>'+lav.length+'</b><span>lavori in corso</span></button></div>'
     +'<a class="riga" href="../rilievo-misure/v2/" style="margin:0 0 14px"><span class="av" style="background:#6b4fbb">📏</span><span class="rt"><b>Rilievi misure</b><small>Apri l\'app dei rilievi</small></span><span class="chev">›</span></a>'
+    +(function(){ var I=incL().filter(function(x){ return statoInc(x)!=='chiuso'; }).sort(function(a,b){ return String(a.data||'9').localeCompare(String(b.data||'9')); }); return I.length?'<div class="sez"><h2>Lavori e assistenze aperte ('+I.length+')</h2></div>'+I.slice(0,5).map(function(x){ var cc=cliente(x.clienteId); return rigaInc(x).replace('<div class="r1"><b>','<div class="r1"><b>'+esc(cc?cc.nome:(x.cliente||{}).nome||'')+' · '); }).join(''):''; })()
     +(ric.length?'<div class="sez"><h2>Da ricontattare</h2><button type="button" data-pf="ricontattare">Tutti</button></div><div class="lista">'+ric.slice(0,4).map(rigaPrev).join('')+'</div>':'')
     +(EV.length?'<div class="sez"><h2>Prossimi appuntamenti</h2></div><div class="lista">'+EV.map(function(e){ var d=new Date(e.inizio); return '<div class="ev"><span class="d"><b>'+d.getDate()+'</b><span>'+d.toLocaleDateString('it-IT',{month:'short'})+'</span></span><span class="rt"><b>'+esc(e.titolo||'')+'</b><small>'+(e.tutto?'tutto il giorno':d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}))+(e.luogo?' · '+esc(e.luogo):'')+'</small></span>'+(e.clienteId&&cliente(e.clienteId)?'<button type="button" class="ib" style="box-shadow:none;background:#f6f4ef" data-cli="'+esc(e.clienteId)+'">›</button>':'')+'</div>'; }).join('')+'</div>':'')
     +'<div class="sez"><h2>Clienti recenti</h2><button type="button" data-tab="cli">Tutti</button></div><div class="lista">'+rec.map(rigaCli).join('')+'</div>'
@@ -157,6 +158,7 @@ function vCliente(id){ var c=cliente(id); if(!c) return {testa:testa('Cliente',i
     +'<div class="azioni"><a class="az '+(c.tel?'':'off')+'" href="tel:'+esc(String(c.tel||'').replace(/\s/g,''))+'"><span>📞</span>Chiama</a><a class="az '+(telWa(c.tel)?'':'off')+'" href="https://wa.me/'+telWa(c.tel)+'" target="_blank" rel="noopener"><span>💬</span>WhatsApp</a><a class="az '+(c.email?'':'off')+'" href="mailto:'+esc(c.email||'')+'"><span>✉️</span>Email</a><a class="az '+(ind?'':'off')+'" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(ind)+'" target="_blank" rel="noopener"><span>🗺</span>Mappa</a></div></div>'
     +'<div class="sez"><h2>Preventivi ('+P.length+')</h2><button type="button" data-nuovoper="'+esc(c.id)+'">＋ Nuovo</button></div>'
     +(P.length?P.map(function(p){ var st=stato(p), i=fIdx(p); return '<button type="button" class="pc" data-prev="'+esc(c.id)+'|'+esc(p.id)+'"><div class="r1"><b>'+esc(p.numero||'Preventivo')+'</b><span class="pill '+st.c+'">'+esc(st.t)+'</span></div><div class="tot">'+eur(p.totale)+'</div><div class="tit">'+esc(dIt(p.data)+(p.titolo?' · '+p.titolo:''))+'</div><div class="prog"><i style="width:'+(p.perso?0:Math.max(4,(i+1)/12*100))+'%"></i></div></button>'; }).join(''):'<p class="vuoto">Ancora nessun preventivo.</p>')
+    +(function(){ var I=incDi(c.id); return '<div class="sez"><h2>Lavori e assistenze ('+I.length+')</h2><button type="button" data-assnuova="'+esc(c.id)+'">＋ Assistenza</button></div>'+(I.length?I.map(rigaInc).join(''):'<p class="vuoto">Nessun lavoro o assistenza. Il lavoro da eseguire si manda dal preventivo.</p>'); })()
     +'<div class="sez"><h2>Storico</h2><button type="button" data-nota="'+esc(c.id)+'">＋ Nota</button></div>'
     +(S.length?'<div class="lista" style="padding:16px 14px 4px 18px"><ul class="tl">'+S.map(function(x){ return '<li class="'+(x.tipo==='fase'?'tlf':x.tipo==='nota'?'tln':'')+'"><small>'+esc(dBreve(x.data))+'</small><p>'+esc(x.testo||'')+'</p></li>'; }).join('')+'</ul></div>':'<p class="vuoto">Nessuna nota.</p>')};
 }
@@ -168,7 +170,7 @@ function vAltro(){ return {testa:testa('Altro'), corpo:'<div class="lista">'
   +'<button type="button" class="riga" data-agg><span class="av" style="background:#1d4f91">↻</span><span class="rt"><b>Aggiorna i dati</b><small>'+(D&&D.t?'Ultimo: '+new Date(D.t).toLocaleString('it-IT'):'')+'</small></span></button>'
   +'<button type="button" class="riga" data-esci><span class="av" style="background:#b42318">⎋</span><span class="rt"><b>Esci</b><small>Accesso di '+esc(nome())+'</small></span></button></div>'
   +'<p class="ptr" style="margin-top:20px">Gestionale MOL · app '+VER+'</p>'}; }
-var VER='2026-12-12a';
+var VER='2026-12-12b';
 /* app Android: ritorno dal configuratore (che resta aperto in sottofondo) → tolgo l'avviso e aggiorno i dati */
 window.MOL_RITORNO=function(){ document.querySelectorAll('.apro').forEach(function(e){ e.remove(); }); try{ aggiorna(true); }catch(e){} };
 
@@ -185,13 +187,90 @@ function foglioPrev(cid,pid){ var c=cliente(cid), p=c&&(c.preventivi||[]).find(f
     +(function(){ var R=((D&&D.rilievi)||[]).filter(function(r){ return r.c===c.id&&r.pid===p.id; });
       return '<label class="lb">Rilievo misure</label>'+(R.length?R.map(function(r){ return '<div class="prod"><b>📐 '+esc(r.ril?r.ril:'Nessun rilevatore')+'</b><small>'+esc((ST_RIL[r.stato]||r.stato||'')+(r.data?' · 📅 '+dIt(r.data):''))+'</small></div>'; }).join(''):'')
         +'<div class="btns"><button type="button" class="btn pri" data-ril>📐 '+(R.length?'Manda un altro rilievo':'Manda al rilevatore')+'</button></div>'; })()
+    +(function(){ var I=incDi(c.id,p.id); return '<label class="lb">Lavori e assistenze</label>'+I.map(function(x){ var st=ST_INC[statoInc(x)]||['','']; return '<button type="button" class="prod incr" data-incd="'+esc(x.id)+'"><b>'+(x.tipo==='assistenza'?'🔧 Assistenza':'🛠 Lavoro')+' · '+esc(st[0])+'</b><small>'+esc([x.rilevatore?x.rilevatore.nome:'nessun rilevatore', x.data?dIt(x.data)+(x.ora?' '+x.ora:''):''].filter(Boolean).join(' · '))+'</small></button>'; }).join('')
+        +'<div class="btns two"><button type="button" class="btn pri" data-incl>🛠 Manda il lavoro</button><button type="button" class="btn" data-inca>🔧 Assistenza</button></div>'; })()
     +'<div class="btns two">'+(p.pdf&&c.cartella?'<button type="button" class="btn" data-pdf>📄 Apri PDF</button>':'')+'<a class="btn" href="Configuratore_Preventivi_Completo.html#cliente='+encodeURIComponent(c.id)+'&preventivo='+encodeURIComponent(p.id)+'">✏️ Modifica</a></div>'
     +'<div class="btns">'+(p.perso?'<button type="button" class="btn" data-perso="0">↺ Riapri il preventivo</button>':'<button type="button" class="btn red" data-perso="1">✕ Segna come perso</button>')+'</div>');
   bg.addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b) return;
     if(b.dataset.fase){ var x=(p.fasi||[]).find(function(y){ return y.k===b.dataset.fase; }), on=!(x&&x.fatto); modifica(c,{t:'fase',pid:p.id,k:b.dataset.fase,fatto:on}); chiudiFoglio(); setTimeout(function(){ foglioPrev(cid,pid); },230); toast(on?'✓ '+FASI[FI[b.dataset.fase]][1]:'Fase riaperta'); return; }
     if(b.dataset.perso){ var val=b.dataset.perso==='1', mot=val?prompt('Perché è perso? (facoltativo)','')||'':''; if(val&&mot===null) return; modifica(c,{t:'perso',pid:p.id,val:val,motivo:mot}); chiudiFoglio(); toast(val?'Preventivo segnato come perso':'Preventivo riaperto'); return; }
     if(b.dataset.ril!==undefined){ chiudiFoglio(); setTimeout(function(){ foglioRilievo(cid,pid); },230); return; }
+    if(b.dataset.incl!==undefined){ chiudiFoglio(); setTimeout(function(){ foglioInc({cid:cid,pid:pid,tipo:'lavoro'}); },230); return; }
+    if(b.dataset.inca!==undefined){ chiudiFoglio(); setTimeout(function(){ foglioInc({cid:cid,pid:pid,tipo:'assistenza'}); },230); return; }
+    if(b.dataset.incd){ var iid=b.dataset.incd; chiudiFoglio(); setTimeout(function(){ foglioDettInc(iid); },230); return; }
     if(b.dataset.pdf!==undefined) apriPdf('CLIENTI/'+c.cartella+'/'+p.pdf, b); }); }
+/* ---------------- lavori da eseguire e assistenze (DATI/incarichi.json, tramite lo script) ----------------
+   Li vede il rilevatore nell'app Rilievi (Agenda e Verbali, con il verbale già compilato). Iter: aperta → assegnata → eseguita → chiusa */
+var IQK='gm_inc_coda', ST_INC={aperta:['Aperta','f1'],assegnato:['Assegnata','f2'],eseguito:['Eseguita','f3'],chiuso:['Chiusa','f4']};
+function incL(){ return ((D&&D.incarichi)||[]).filter(function(x){ return !x.del; }); }
+function incDi(cid,pid){ return incL().filter(function(x){ return x.clienteId===cid && (pid==null || x.prevId===pid); }).sort(function(a,b){ return String(b.agg||'').localeCompare(String(a.agg||'')); }); }
+function statoInc(x){ var k=x.stato||'assegnato'; if(k==='assegnato'&&x.lavoro&&x.lavoro.stato==='completato') k='eseguito'; return k; }
+async function caricaInc(){ if(!tok()) return; try{ var L=await rpc('gIncarichi',[tok()],30000); if(D){ D.incarichi=L||[]; (ls.get(IQK)||[]).forEach(applicaInc); ls.set(DK,D); ridisegna(); } }catch(e){} }
+function applicaInc(op){ if(!D) return; var L=D.incarichi=D.incarichi||[], ora=new Date().toISOString(), x=L.find(function(y){ return y.id===op.id; });
+  if(op.azione==='nuovo'){ if(x) return; var c=cliente(op.clienteId), p=c&&(c.preventivi||[]).find(function(y){ return y.id===op.prevId; });
+    L.push({id:op.id,tipo:op.tipo,clienteId:op.clienteId,prevId:op.prevId||'',prevNum:p?p.numero||'':'',cliente:{nome:c?c.nome:'',tel:c?c.tel:'',indirizzo:c?(c.cantiere||c.indirizzo):''},prodotti:p?(p.prodotti||[]):[],
+      problema:op.problema||'',data:op.data||'',ora:op.ora||'',note:op.note||'',urgenza:op.urgenza||'normale',stato:op.ril?'assegnato':(op.tipo==='assistenza'?'aperta':'assegnato'),
+      rilevatore:op.ril?{id:op.ril,nome:nomeRil(op.ril)}:null,storia:[{data:ora,testo:'Creato dal telefono · in invio…'}],agg:ora}); return; }
+  if(!x) return;
+  if(op.azione==='assegna'){ x.rilevatore=op.ril?{id:op.ril,nome:nomeRil(op.ril)}:null; if(op.data!=null) x.data=op.data; if(op.ora!=null) x.ora=op.ora; if(op.note!=null) x.note=op.note; if(x.rilevatore&&x.stato==='aperta') x.stato='assegnato'; }
+  if(op.azione==='chiudi'){ x.stato='chiuso'; x.esito=op.esito||''; }
+  if(op.azione==='riapri'){ x.stato=x.rilevatore?'assegnato':'aperta'; }
+  if(op.azione==='elimina'){ x.del=true; }
+  x.agg=ora; }
+function incOp(op){ applicaInc(op); ls.set(DK,D); var Q=ls.get(IQK)||[]; Q.push(op); ls.set(IQK,Q); ridisegna(); svuotaInc(); }
+var inviandoI=false;
+async function svuotaInc(){ if(inviandoI||!tok()) return; inviandoI=true; var Q=ls.get(IQK)||[];
+  try{ while(Q.length){ var op=Q[0]; try{ var x=await rpc('gIncarico',[tok(),op],40000); Q.shift(); ls.set(IQK,Q);
+        var L=D.incarichi=D.incarichi||[], i=L.findIndex(function(y){ return y.id===x.id; }); if(i>=0){ if(L[i].lavoro&&!x.lavoro) x.lavoro=L[i].lavoro; L[i]=x; } else L.push(x); Q.forEach(applicaInc); ls.set(DK,D); ridisegna(); }
+      catch(e){ if(e.rete||e.codice==='login') break; Q.shift(); ls.set(IQK,Q); toast('Non salvato: '+e.message,true); caricaInc(); } } }
+  finally{ inviandoI=false; segnaStato(); } }
+function rigaInc(x){ var k=statoInc(x), st=ST_INC[k]||[k,'f1'];
+  return '<button type="button" class="pc inc" data-inc="'+esc(x.id)+'"><div class="r1"><b>'+(x.tipo==='assistenza'?'🔧 Assistenza':'🛠 Lavoro')+(x.prevNum?' · '+esc(x.prevNum):'')+(x.urgenza==='alta'?' <span class="pill p">Urgente</span>':'')+'</b><span class="pill '+st[1]+'">'+esc(st[0])+'</span></div>'
+    +'<div class="tit">'+esc([x.rilevatore?'👷 '+x.rilevatore.nome:'nessun rilevatore', x.data?'📅 '+dIt(x.data)+(x.ora?' '+x.ora:''):'', x.tipo==='assistenza'?(x.problema||''):((x.prodotti||[]).length+' prodotti')].filter(Boolean).join(' · '))+'</div></button>'; }
+function scelteRil(sel,vuoto){ var R=(D&&D.rilevatori)||[], op=R.map(function(x){ return [x.id,'👷 '+x.nome]; }); if(R.length>1) op.push(['*','👥 '+(R.length===2?'Entrambi':'Tutti')]); if(vuoto) op.push(['','⏳ Più tardi']);
+  return R.length?'<div class="rchips">'+op.map(function(o){ return '<button type="button" class="chipr'+(o[0]===sel?' on':'')+'" data-r="'+esc(o[0])+'">'+esc(o[1])+'</button>'; }).join('')+'</div>':'<p class="avviso">Non ci sono rilevatori con il PIN: aggiungili dal PC in Impostazioni › Rilevatori.</p>'; }
+/* nuovo lavoro (dal preventivo), nuova assistenza (dalla scheda cliente o dal preventivo), oppure riassegna (id) */
+function foglioInc(o){ var c=cliente(o.cid), x=o.id?incL().find(function(y){ return y.id===o.id; }):null; if(!c) return;
+  var tipo=x?x.tipo:o.tipo, R=(D&&D.rilevatori)||[], scelta=x?(x.rilevatore?(x.rilevatore.id):''):(R.length===1?R[0].id:(tipo==='assistenza'?'':null)), urg=x?x.urgenza:'normale';
+  var P=(c.preventivi||[]).filter(function(p){ return !p.perso; }), p=o.pid&&(c.preventivi||[]).find(function(y){ return y.id===o.pid; });
+  var tit=x?'Manda a un rilevatore':(tipo==='assistenza'?'🔧 Nuova assistenza':'🛠 Lavoro da eseguire');
+  var bg=foglio('<h3>'+tit+'</h3><p class="sub">'+esc(c.nome)+(p?' · '+esc(p.numero||''):x&&x.prevNum?' · '+esc(x.prevNum):'')+'</p>'
+    +(!x&&tipo==='lavoro'&&p?'<label class="lb">Prodotti che vedrà il rilevatore (senza prezzi)</label>'+((p.prodotti||[]).length?(p.prodotti||[]).map(function(r){ return '<div class="prod"><b>'+(r.qty>1?r.qty+'× ':'')+esc(r.titolo||'')+'</b>'+(r.sotto?'<small>'+esc(r.sotto)+'</small>':'')+'</div>'; }).join(''):'<p class="avviso">Il preventivo non ha l’elenco prodotti: aprilo e salvalo una volta nel configuratore.</p>'):'')
+    +(!x&&tipo==='assistenza'?'<label class="lb">Che problema c’è? *</label><textarea class="in" rows="3" data-pb placeholder="es. il motore non risponde al telecomando"></textarea>'
+      +'<label class="lb">Su quale lavoro</label><select class="in" data-pv><option value="">— nessun preventivo —</option>'+P.map(function(y){ return '<option value="'+esc(y.id)+'"'+(p&&p.id===y.id?' selected':'')+'>'+esc((y.numero||'')+' · '+dIt(y.data)+(y.titolo?' · '+y.titolo.slice(0,40):''))+'</option>'; }).join('')+'</select>'
+      +'<label class="lb">Urgenza</label><div class="rchips"><button type="button" class="chipr'+(urg!=='alta'?' on':'')+'" data-u="normale">Normale</button><button type="button" class="chipr'+(urg==='alta'?' on':'')+'" data-u="alta">🔴 Urgente</button></div>':'')
+    +'<label class="lb">A chi lo mandi?</label>'+scelteRil(scelta,tipo==='assistenza'||!!x)
+    +'<div class="two2"><div><label class="lb">Giorno</label><input class="in" type="date" data-d value="'+esc(x?x.data||'':'')+'"></div><div><label class="lb">Ora</label><input class="in" type="time" data-o value="'+esc(x?x.ora||'':'')+'"></div></div>'
+    +'<label class="lb">Note per il rilevatore</label><textarea class="in" rows="2" data-n placeholder="es. citofono, materiali da portare">'+esc(x?x.note||'':'')+'</textarea>'
+    +'<div class="btns"><button type="button" class="btn pri" data-ok>📤 '+(x?'Salva':tipo==='assistenza'?'Apri l’assistenza':'Manda il lavoro')+'</button></div>');
+  bg.addEventListener('click',function(e){ var b=e.target.closest('[data-r]'); if(b){ scelta=b.dataset.r; bg.querySelectorAll('[data-r]').forEach(function(y){ y.classList.toggle('on',y===b); }); return; }
+    var u=e.target.closest('[data-u]'); if(u){ urg=u.dataset.u; bg.querySelectorAll('[data-u]').forEach(function(y){ y.classList.toggle('on',y===u); }); } });
+  bg.querySelector('[data-ok]').onclick=function(){ var d=bg.querySelector('[data-d]').value, h=bg.querySelector('[data-o]').value, n=bg.querySelector('[data-n]').value.trim();
+    if(x){ incOp({azione:'assegna',id:x.id,ril:scelta||'',data:d,ora:h,note:n}); chiudiFoglio(); toast(scelta?'✓ Mandato a '+nomeRil(scelta):'✓ Salvato'); return; }
+    if(tipo==='lavoro' && !scelta){ toast('Scegli a chi mandarlo',true); return; }
+    var op={azione:'nuovo',id:'inc'+Date.now().toString(36),tipo:tipo,clienteId:c.id,prevId:p?p.id:'',ril:scelta||'',data:d,ora:h,note:n};
+    if(tipo==='assistenza'){ op.problema=bg.querySelector('[data-pb]').value.trim(); if(!op.problema){ toast('Scrivi il problema',true); return; } op.prevId=bg.querySelector('[data-pv]').value; op.urgenza=urg; }
+    incOp(op); chiudiFoglio(); toast(tipo==='assistenza'?'✓ Assistenza aperta'+(scelta?' e mandata a '+nomeRil(scelta):''):'✓ Lavoro mandato a '+nomeRil(scelta)); }; }
+/* dettaglio con il suo iter */
+function foglioDettInc(id){ var x=incL().find(function(y){ return y.id===id; }); if(!x) return; var c=cliente(x.clienteId)||{nome:(x.cliente||{}).nome}, k=statoInc(x);
+  var passi=x.tipo==='assistenza'?['aperta','assegnato','eseguito','chiuso']:['assegnato','eseguito','chiuso'], ik=passi.indexOf(k);
+  var bg=foglio('<h3>'+(x.tipo==='assistenza'?'🔧 Assistenza':'🛠 Lavoro da eseguire')+'</h3><p class="sub">'+esc(c.nome||'')+(x.prevNum?' · '+esc(x.prevNum):'')+'</p>'
+    +'<div class="iter">'+passi.map(function(s,i){ return '<span class="'+(i<ik?'ok':i===ik?'on':'')+'"><i>'+(i<ik?'✓':i+1)+'</i>'+esc(ST_INC[s][0])+'</span>'; }).join('')+'</div>'
+    +(x.problema?'<p class="avviso">⚠ '+esc(x.problema)+'</p>':'')
+    +'<div class="prod"><b>👷 '+esc(x.rilevatore?x.rilevatore.nome:'Nessun rilevatore')+'</b><small>'+esc(x.data?dIt(x.data)+(x.ora?' alle '+x.ora:''):'Data da fissare')+'</small></div>'
+    +((x.prodotti||[]).length?'<label class="lb">Prodotti</label>'+x.prodotti.map(function(r){ return '<div class="prod"><b>'+(r.qty>1?r.qty+'× ':'')+esc(r.titolo||'')+'</b>'+(r.sotto?'<small>'+esc(r.sotto)+'</small>':'')+'</div>'; }).join(''):'')
+    +(x.note?'<label class="lb">Note per il rilevatore</label><p style="margin:0 0 8px;font-size:14px">'+esc(x.note)+'</p>':'')
+    +(x.esito?'<label class="lb">Esito</label><p style="margin:0 0 8px;font-size:14px">'+esc(x.esito)+'</p>':'')
+    +(x.lavoro&&x.lavoro.cartella?'<div class="btns"><a class="btn" href="'+esc(x.lavoro.cartella)+'" target="_blank" rel="noopener">📁 Foto e verbali del lavoro</a></div>':'')
+    +'<label class="lb">Storia</label><ul class="tl" style="margin:0 0 8px 6px">'+(x.storia||[]).slice().reverse().map(function(s){ return '<li><small>'+esc(dBreve(s.data))+'</small><p>'+esc(s.testo||'')+'</p></li>'; }).join('')+'</ul>'
+    +'<div class="btns two">'+(k!=='chiuso'?'<button type="button" class="btn" data-ia="assegna">👷 '+(x.rilevatore?'Cambia rilevatore / data':'Manda a un rilevatore')+'</button><button type="button" class="btn pri" data-ia="chiudi">✓ Chiudi</button>':'<button type="button" class="btn" data-ia="riapri">↺ Riapri</button>')+'</div>'
+    +'<div class="btns"><button type="button" class="btn red" data-ia="elimina">🗑 Elimina</button></div>');
+  bg.addEventListener('click',function(e){ var b=e.target.closest('[data-ia]'); if(!b) return; var a=b.dataset.ia;
+    if(a==='assegna'){ chiudiFoglio(); setTimeout(function(){ foglioInc({cid:x.clienteId,id:x.id}); },230); return; }
+    if(a==='chiudi'){ var es=prompt(x.tipo==='assistenza'?'Com’è andata? (facoltativo)':'Note di chiusura (facoltative)',''); if(es===null) return; incOp({azione:'chiudi',id:x.id,esito:es}); chiudiFoglio(); toast('✓ Chiuso'); return; }
+    if(a==='riapri'){ incOp({azione:'riapri',id:x.id}); chiudiFoglio(); toast('Riaperto'); return; }
+    if(a==='elimina'){ if(!confirm('Eliminare questo '+(x.tipo==='assistenza'?'intervento di assistenza':'lavoro')+'? Il rilevatore non lo vedrà più.')) return; incOp({azione:'elimina',id:x.id}); chiudiFoglio(); toast('Eliminato'); } }); }
+
 /* assegna il rilievo esecutivo: a un rilevatore o a entrambi (lo vedono tutti e due nell'app Rilievi) */
 function foglioRilievo(cid,pid){ var c=cliente(cid), p=c&&(c.preventivi||[]).find(function(x){ return x.id===pid; }); if(!p) return;
   var R=(D&&D.rilevatori)||[], scelta=R.length===1?R[0].id:'';
@@ -235,7 +314,7 @@ document.addEventListener('click',function(e){ var a=e.target.closest&&e.target.
   o.innerHTML='<div class="spin"></div><b>'+(cfg?'Apro il configuratore…':'Apro la dashboard completa…')+'</b><span>'+(cfg?'La prima volta si scarica (circa 20 MB): può volerci un minuto.':'Un attimo…')+'</span>'; document.body.appendChild(o); });
 function apriConf(u){ var o=document.createElement('div'); o.className='apro'; o.innerHTML='<div class="spin"></div><b>Apro il configuratore…</b><span>La prima volta si scarica (circa 20 MB): può volerci un minuto.</span>'; document.body.appendChild(o); setTimeout(function(){ location.href=u; },30); }
 window.addEventListener('pageshow',function(){ document.querySelectorAll('.apro').forEach(function(x){ x.remove(); }); });
-document.addEventListener('click',function(e){ var b=e.target.closest('[data-tab],[data-cli],[data-prev],[data-pf],[data-agg],[data-indietro],[data-nuovo],[data-nuovoper],[data-nota],[data-modcli],[data-esci]'); if(!b||b.closest('.sheet')&&!b.dataset.cli) return; var d=b.dataset;
+document.addEventListener('click',function(e){ var b=e.target.closest('[data-tab],[data-cli],[data-prev],[data-pf],[data-agg],[data-indietro],[data-nuovo],[data-nuovoper],[data-nota],[data-modcli],[data-esci],[data-inc],[data-assnuova]'); if(!b||b.closest('.sheet')&&!b.dataset.cli) return; var d=b.dataset;
   if(d.tab){ vai(d.tab); return; }
   if(d.cli){ chiudiFoglio(); apri({t:'cliente',id:d.cli}); return; }
   if(d.prev){ var k=d.prev.split('|'); foglioPrev(k[0],k[1]); return; }
@@ -245,6 +324,8 @@ document.addEventListener('click',function(e){ var b=e.target.closest('[data-tab
   if(d.nuovo!==undefined){ apriConf('Configuratore_Preventivi_Completo.html#nuovo=1'); return; }
   if(d.nuovoper){ apriConf('Configuratore_Preventivi_Completo.html#nuovo=1&cliente='+encodeURIComponent(d.nuovoper)); return; }
   if(d.nota){ foglioNota(d.nota); return; }
+  if(d.inc){ foglioDettInc(d.inc); return; }
+  if(d.assnuova){ foglioInc({cid:d.assnuova,tipo:'assistenza'}); return; }
   if(d.modcli){ foglioContatti(d.modcli); return; }
   if(d.esci!==undefined){ if(confirm('Uscire dal Gestionale su questo telefono?')){ try{ localStorage.removeItem(TK); localStorage.removeItem(DK); }catch(x){} location.reload(); } } });
 var tQ=null;
