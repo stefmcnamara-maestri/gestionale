@@ -70,7 +70,12 @@ function applica(c,op){ var ora=new Date().toISOString(), p=op.pid&&(c.preventiv
   if(op.t==='fase'&&p){ p.fasi=p.fasi||[]; var f=p.fasi.find(function(x){ return x.k===op.k; }); if(!f){ f={k:op.k}; p.fasi.push(f); } f.fatto=!!op.fatto; if(f.fatto) f.data=f.data||ora; c.storico.push({id:'loc'+Date.now(),data:ora,tipo:'fase',testo:(op.fatto?'Fase completata: ':'Fase riaperta: ')+FASI[FI[op.k]][1]+' – preventivo '+(p.numero||'')}); }
   if(op.t==='perso'&&p){ p.perso=!!op.val; c.storico.push({id:'loc'+Date.now(),data:ora,tipo:'fase',testo:(op.val?'Preventivo perso: ':'Preventivo riaperto: ')+(p.numero||'')+(op.motivo?' · '+op.motivo:'')}); }
   if(op.t==='contatti'){ ['tel','email','indirizzo','cantiere'].forEach(function(k){ if(op[k]!=null) c[k]=op[k]; }); }
+  if(op.t==='rilievo'&&p&&D){ D.rilievi=D.rilievi||[]; if(!D.rilievi.some(function(r){ return r.id===op.rid; })){ var nm=nomeRil(op.ril);
+    D.rilievi.push({id:op.rid,c:c.id,pid:p.id,num:p.numero||'',stato:op.ril?'assegnato':'bozza',ril:nm,data:op.data||'',agg:ora});
+    c.storico.push({id:'loc'+Date.now(),data:ora,tipo:'nota',testo:'Rilievo misure '+(nm?'assegnato a '+nm:'creato')+' per '+(p.numero||'')}); } }
   c.agg=ora; }
+function nomeRil(id){ var R=(D&&D.rilevatori)||[]; if(id==='*') return R.map(function(x){ return x.nome; }).join(' e '); var x=R.find(function(y){ return y.id===id; }); return x?x.nome:''; }
+var ST_RIL={bozza:'Da assegnare',assegnato:'Assegnato',corso:'In corso',completato:'Completato'};
 function modifica(c,op){ applica(c,op); ls.set(DK,D); var Q=ls.get(QK)||[]; Q.push({id:c.id,op:op,t:Date.now()}); ls.set(QK,Q); ridisegna(); svuota().then(function(){ segnaStato(); }); }
 var inviando=false;
 async function svuota(){ if(inviando) return; inviando=true; var Q=ls.get(QK)||[];
@@ -163,7 +168,7 @@ function vAltro(){ return {testa:testa('Altro'), corpo:'<div class="lista">'
   +'<button type="button" class="riga" data-agg><span class="av" style="background:#1d4f91">↻</span><span class="rt"><b>Aggiorna i dati</b><small>'+(D&&D.t?'Ultimo: '+new Date(D.t).toLocaleString('it-IT'):'')+'</small></span></button>'
   +'<button type="button" class="riga" data-esci><span class="av" style="background:#b42318">⎋</span><span class="rt"><b>Esci</b><small>Accesso di '+esc(nome())+'</small></span></button></div>'
   +'<p class="ptr" style="margin-top:20px">Gestionale MOL · app '+VER+'</p>'}; }
-var VER='2026-12-11d';
+var VER='2026-12-12a';
 /* app Android: ritorno dal configuratore (che resta aperto in sottofondo) → tolgo l'avviso e aggiorno i dati */
 window.MOL_RITORNO=function(){ document.querySelectorAll('.apro').forEach(function(e){ e.remove(); }); try{ aggiorna(true); }catch(e){} };
 
@@ -177,12 +182,32 @@ function foglioPrev(cid,pid){ var c=cliente(cid), p=c&&(c.preventivi||[]).find(f
     +((p.prodotti||[]).length?'<label class="lb">Prodotti</label>'+(p.prodotti||[]).map(function(x){ return '<div class="prod"><b>'+esc(x.titolo||'')+'</b>'+(x.sotto?'<small>'+esc(x.sotto)+'</small>':'')+'</div>'; }).join(''):'')
     +'<label class="lb">Fasi · tocca per segnare fatto / non fatto</label><div class="fasi">'+FASI.map(function(f){ var x=(p.fasi||[]).find(function(y){ return y.k===f[0]; }), on=x&&x.fatto;
       return '<button type="button" class="fase '+(on?'on':'')+'" data-fase="'+f[0]+'"><span class="ck">'+(on?'✓':'')+'</span><span class="ft">'+esc(f[1])+(on&&x.data?'<small>'+esc(dIt(x.data))+'</small>':'')+'</span></button>'; }).join('')+'</div>'
+    +(function(){ var R=((D&&D.rilievi)||[]).filter(function(r){ return r.c===c.id&&r.pid===p.id; });
+      return '<label class="lb">Rilievo misure</label>'+(R.length?R.map(function(r){ return '<div class="prod"><b>📐 '+esc(r.ril?r.ril:'Nessun rilevatore')+'</b><small>'+esc((ST_RIL[r.stato]||r.stato||'')+(r.data?' · 📅 '+dIt(r.data):''))+'</small></div>'; }).join(''):'')
+        +'<div class="btns"><button type="button" class="btn pri" data-ril>📐 '+(R.length?'Manda un altro rilievo':'Manda al rilevatore')+'</button></div>'; })()
     +'<div class="btns two">'+(p.pdf&&c.cartella?'<button type="button" class="btn" data-pdf>📄 Apri PDF</button>':'')+'<a class="btn" href="Configuratore_Preventivi_Completo.html#cliente='+encodeURIComponent(c.id)+'&preventivo='+encodeURIComponent(p.id)+'">✏️ Modifica</a></div>'
     +'<div class="btns">'+(p.perso?'<button type="button" class="btn" data-perso="0">↺ Riapri il preventivo</button>':'<button type="button" class="btn red" data-perso="1">✕ Segna come perso</button>')+'</div>');
   bg.addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b) return;
     if(b.dataset.fase){ var x=(p.fasi||[]).find(function(y){ return y.k===b.dataset.fase; }), on=!(x&&x.fatto); modifica(c,{t:'fase',pid:p.id,k:b.dataset.fase,fatto:on}); chiudiFoglio(); setTimeout(function(){ foglioPrev(cid,pid); },230); toast(on?'✓ '+FASI[FI[b.dataset.fase]][1]:'Fase riaperta'); return; }
     if(b.dataset.perso){ var val=b.dataset.perso==='1', mot=val?prompt('Perché è perso? (facoltativo)','')||'':''; if(val&&mot===null) return; modifica(c,{t:'perso',pid:p.id,val:val,motivo:mot}); chiudiFoglio(); toast(val?'Preventivo segnato come perso':'Preventivo riaperto'); return; }
+    if(b.dataset.ril!==undefined){ chiudiFoglio(); setTimeout(function(){ foglioRilievo(cid,pid); },230); return; }
     if(b.dataset.pdf!==undefined) apriPdf('CLIENTI/'+c.cartella+'/'+p.pdf, b); }); }
+/* assegna il rilievo esecutivo: a un rilevatore o a entrambi (lo vedono tutti e due nell'app Rilievi) */
+function foglioRilievo(cid,pid){ var c=cliente(cid), p=c&&(c.preventivi||[]).find(function(x){ return x.id===pid; }); if(!p) return;
+  var R=(D&&D.rilevatori)||[], scelta=R.length===1?R[0].id:'';
+  var op=R.map(function(x){ return [x.id,'👷 '+x.nome]; }); if(R.length>1) op.push(['*','👥 '+(R.length===2?'Entrambi':'Tutti')+' ('+R.map(function(x){ return x.nome; }).join(' e ')+')']);
+  var acc=(p.fasi||[]).some(function(f){ return f.k==='accettato'&&f.fatto; });
+  var bg=foglio('<h3>📐 Rilievo misure</h3><p class="sub">'+esc(c.nome)+' · '+esc(p.numero||'')+'</p>'
+    +(acc?'':'<p class="avviso">Il preventivo non risulta ancora accettato: puoi mandarlo lo stesso.</p>')
+    +(R.length?'<label class="lb">A chi lo mandi?</label><div class="rchips">'+op.map(function(o){ return '<button type="button" class="chipr'+(o[0]===scelta?' on':'')+'" data-r="'+esc(o[0])+'">'+esc(o[1])+'</button>'; }).join('')+'</div>'
+      :'<p class="avviso">Non ci sono rilevatori con il PIN: aggiungili dal PC in Impostazioni › Rilevatori.</p>')
+    +'<label class="lb">Data del sopralluogo</label><input class="in" type="date" data-d>'
+    +'<label class="lb">Note per il rilevatore</label><textarea class="in" rows="3" data-n placeholder="es. citofono, orari, cosa misurare"></textarea>'
+    +'<div class="btns"><button type="button" class="btn pri" data-ok'+(R.length?'':' disabled')+'>📤 Manda il rilievo</button></div>');
+  bg.addEventListener('click',function(e){ var b=e.target.closest('[data-r]'); if(!b) return; scelta=b.dataset.r; bg.querySelectorAll('[data-r]').forEach(function(x){ x.classList.toggle('on',x===b); }); });
+  bg.querySelector('[data-ok]').onclick=function(){ if(!scelta){ toast('Scegli a chi mandarlo',true); return; }
+    var o={t:'rilievo',pid:p.id,rid:'ril'+Date.now().toString(36),ril:scelta,data:bg.querySelector('[data-d]').value,note:bg.querySelector('[data-n]').value.trim()};
+    modifica(c,o); chiudiFoglio(); toast('✓ Rilievo mandato a '+nomeRil(scelta)); }; }
 async function apriPdf(path,b){ var t=b.textContent; b.disabled=true; b.textContent='⏳ Scarico…';
   try{ var x=await rpc('gLeggi',[tok(),path,0],60000), parti=[bin(x.b64)]; for(var i=1;i<x.tot;i++){ var y=await rpc('gLeggi',[tok(),path,i],60000); parti.push(bin(y.b64)); }
     var blob=new Blob(parti,{type:'application/pdf'}), nome=path.split('/').pop(); if(blob.size<200){ var ev=new Error('il file salvato è vuoto: riaprilo nel configuratore (✏️ Modifica) e salvalo di nuovo'); throw ev; } var u=URL.createObjectURL(blob), file=null; try{ file=new File([blob],nome,{type:'application/pdf'}); }catch(x){}
