@@ -127,7 +127,8 @@ function vHome(){ if(!D) return {testa:testa('Gestionale'),corpo:'<div class="sp
     +'<button type="button" class="k ro" data-pf="ricontattare"><i>📞</i><b>'+ric.length+'</b><span>da ricontattare (inviati da 7+ gg)</span></button>'
     +'<button type="button" class="k ve" data-pf="lavoro"><i>✅</i><b>'+acc.length+'</b><span>accettati nel '+anno+' · '+eur(acc.reduce(function(s,x){ return s+(+x.p.totale||0); },0))+'</span></button>'
     +'<button type="button" class="k bl" data-pf="lavoro"><i>🛠</i><b>'+lav.length+'</b><span>lavori in corso</span></button></div>'
-    +'<a class="riga" href="../rilievo-misure/v2/" style="margin:0 0 14px"><span class="av" style="background:#6b4fbb">📏</span><span class="rt"><b>Rilievi misure</b><small>Apri l\'app dei rilievi</small></span><span class="chev">›</span></a>'
+    +'<a class="riga" href="../rilievo-misure/v2/" style="margin:0 0 10px"><span class="av" style="background:#6b4fbb">📏</span><span class="rt"><b>Rilievi misure</b><small>Apri l\'app dei rilievi</small></span><span class="chev">›</span></a>'
+    +(function(){ var S=FUR&&FUR.situazione(), t=S&&S.mancano!=null?(S.mancano<=0?'⚠ tagliando superato':S.mancano<=2000?'⚠ tagliando tra '+S.mancano.toLocaleString('it-IT')+' km':'prossimo tagliando tra '+S.mancano.toLocaleString('it-IT')+' km'):'km, tagliandi e storico interventi'; return '<button type="button" class="riga" data-furgone style="margin:0 0 14px"><span class="av" style="background:#2f6fb0">🚐</span><span class="rt"><b>Scheda furgone</b><small>'+esc(t)+'</small></span><span class="chev">›</span></button>'; })()
     +(function(){ var I=incL().filter(function(x){ return statoInc(x)!=='chiuso'; }).sort(function(a,b){ return String(a.data||'9').localeCompare(String(b.data||'9')); }); return I.length?'<div class="sez"><h2>Lavori e assistenze aperte ('+I.length+')</h2></div>'+I.slice(0,5).map(function(x){ var cc=cliente(x.clienteId); return rigaInc(x).replace('<div class="r1"><b>','<div class="r1"><b>'+esc(cc?cc.nome:(x.cliente||{}).nome||'')+' · '); }).join(''):''; })()
     +(ric.length?'<div class="sez"><h2>Da ricontattare</h2><button type="button" data-pf="ricontattare">Tutti</button></div><div class="lista">'+ric.slice(0,4).map(rigaPrev).join('')+'</div>':'')
     +(EV.length?'<div class="sez"><h2>Prossimi appuntamenti</h2></div><div class="lista">'+EV.map(function(e){ var d=new Date(e.inizio); return '<div class="ev"><span class="d"><b>'+d.getDate()+'</b><span>'+d.toLocaleDateString('it-IT',{month:'short'})+'</span></span><span class="rt"><b>'+esc(e.titolo||'')+'</b><small>'+(e.tutto?'tutto il giorno':d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}))+(e.luogo?' · '+esc(e.luogo):'')+'</small></span>'+(e.clienteId&&cliente(e.clienteId)?'<button type="button" class="ib" style="box-shadow:none;background:#f6f4ef" data-cli="'+esc(e.clienteId)+'">›</button>':'')+'</div>'; }).join('')+'</div>':'')
@@ -170,7 +171,7 @@ function vAltro(){ return {testa:testa('Altro'), corpo:'<div class="lista">'
   +'<button type="button" class="riga" data-agg><span class="av" style="background:#1d4f91">↻</span><span class="rt"><b>Aggiorna i dati</b><small>'+(D&&D.t?'Ultimo: '+new Date(D.t).toLocaleString('it-IT'):'')+'</small></span></button>'
   +'<button type="button" class="riga" data-esci><span class="av" style="background:#b42318">⎋</span><span class="rt"><b>Esci</b><small>Accesso di '+esc(nome())+'</small></span></button></div>'
   +'<p class="ptr" style="margin-top:20px">Gestionale MOL · app '+VER+'</p>'}; }
-var VER='2026-12-12b';
+var VER='2026-12-13a';
 /* app Android: ritorno dal configuratore (che resta aperto in sottofondo) → tolgo l'avviso e aggiorno i dati */
 window.MOL_RITORNO=function(){ document.querySelectorAll('.apro').forEach(function(e){ e.remove(); }); try{ aggiorna(true); }catch(e){} };
 
@@ -345,4 +346,116 @@ function login(){ var u='stefano'; try{ u=localStorage.getItem('gest_ultimo')||u
 
 if(!API){ $app.innerHTML='<p class="vuoto">Manca config.js</p>'; return; }
 if(!tok()) login(); else { disegna('fade-in'); aggiorna(true); svuota(); }
+/* ================== SCHEDA FURGONE (13/12/2026) · stessa interfaccia nell'app dei rilevatori e nell'app MOL ==================
+   Dati in PLANETARIO/DATI/furgone.json → {v:1, veicolo:{nome,targa,modello,revisione,assicurazione,bollo,intervallo,note}, interventi:[{id,data,km,tipo,officina,costo,prossimoKm,note,autore,agg,del}], agg}
+   opts: {leggi:()=>Promise<F>, op:(op)=>Promise<F>, chiave:'…' (copia locale), chi:()=>nome}
+   op: {azione:'salva', iv:{…}} · {azione:'elimina', id} · {azione:'veicolo', v:{…}} */
+window.FURGONE_UI=function(opts){
+  var F=null, car=false, err='', vista='lista', sel=null, K=opts.chiave||'fur_copia', KQ=K+'_coda';
+  try{ F=JSON.parse(localStorage.getItem(K)||'null'); }catch(e){}
+  var TIPI=['Tagliando','Cambio olio','Gomme','Freni','Revisione','Riparazione','Carrozzeria','Lettura km','Segnalazione','Altro'];
+  function e(t){ return String(t==null?'':t).replace(/[&<>"]/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function km(n){ return n?Number(n).toLocaleString('it-IT')+' km':''; }
+  function dIt(d){ if(!d) return 'senza data'; var x=new Date(d+'T12:00:00'); return isNaN(x)?d:x.toLocaleDateString('it-IT',{day:'numeric',month:'short',year:'numeric'}); }
+  function giorni(d){ if(!d) return null; var x=new Date(d+'T12:00:00'); if(isNaN(x)) return null; return Math.round((x-new Date().setHours(12,0,0,0))/864e5); }
+  function coda(){ try{ return JSON.parse(localStorage.getItem(KQ)||'[]'); }catch(e){ return []; } }
+  function salvaCoda(Q){ try{ localStorage.setItem(KQ, JSON.stringify(Q)); }catch(e){} }
+  function applica(G, o){ G=G||{v:1,veicolo:{nome:'Furgone'},interventi:[]}; G.interventi=G.interventi||[]; G.veicolo=G.veicolo||{nome:'Furgone'};
+    if(o.azione==='salva'){ var i=G.interventi.findIndex(function(x){ return x.id===o.iv.id; }); if(i>=0) G.interventi[i]=Object.assign({},G.interventi[i],o.iv); else G.interventi.push(o.iv); }
+    else if(o.azione==='elimina'){ G.interventi.forEach(function(x){ if(x.id===o.id){ x.del=true; x.agg=new Date().toISOString(); } }); }
+    else if(o.azione==='veicolo'){ G.veicolo=Object.assign({},G.veicolo,o.v); }
+    return G; }
+  function memo(){ try{ localStorage.setItem(K, JSON.stringify(F)); }catch(e){} }
+  function carica(){ if(car) return; car=true; err=''; disegna();
+    invia().then(function(){ return opts.leggi(); }).then(function(G){ F=G||{v:1,veicolo:{nome:'Furgone'},interventi:[]}; coda().forEach(function(o){ F=applica(F,o); }); memo(); }, function(x){ err=(x&&x.message)||'Connessione assente'; })
+      .then(function(){ car=false; disegna(); if(opts.dopo){ try{ opts.dopo(); }catch(e){} } }); }
+  var inviando=false;
+  function invia(){ if(inviando) return Promise.resolve(); var Q=coda(); if(!Q.length) return Promise.resolve(); inviando=true;
+    var giro=function(){ var Q2=coda(); if(!Q2.length) return Promise.resolve(); return opts.op(Q2[0]).then(function(G){ var Q3=coda(); Q3.shift(); salvaCoda(Q3); if(G) F=G; return giro(); }); };
+    return giro().catch(function(){}).then(function(){ inviando=false; }); }
+  function fai(o){ F=applica(F,o); memo(); var Q=coda(); Q.push(o); salvaCoda(Q); disegna(); invia().then(function(){ coda().forEach(function(x){ F=applica(F,x); }); memo(); disegna(); }); }
+  function lista(){ return ((F&&F.interventi)||[]).filter(function(x){ return !x.del; }).sort(function(a,b){ return String(b.data||'').localeCompare(String(a.data||'')) || (b.km||0)-(a.km||0); }); }
+  function situazione(){ var L=lista(), V=(F&&F.veicolo)||{}, int=+V.intervallo||20000, ult=0; L.forEach(function(x){ if(+x.km>ult) ult=+x.km; });
+    var tg=L.filter(function(x){ return /tagliando/i.test(x.tipo||''); }).sort(function(a,b){ return (b.km||0)-(a.km||0); })[0], pross=tg?(+tg.prossimoKm||((+tg.km||0)+int)):0;
+    return {ult:ult, tg:tg, pross:pross, mancano:pross&&ult?pross-ult:null, int:int}; }
+  function scad(n,d){ var g=giorni(d); if(g==null) return ''; var c=g<0?'fu-ko':g<=30?'fu-warn':'fu-ok';
+    return '<div class="fu-sc '+c+'"><span>'+n+'</span><b>'+dIt(d)+'</b><small>'+(g<0?'scaduta da '+(-g)+' gg':g===0?'scade oggi':'tra '+g+' gg')+'</small></div>'; }
+  function vLista(){ var V=(F&&F.veicolo)||{}, S=situazione(), L=lista();
+    var stato=S.mancano==null?'':S.mancano<=0?'<span class="fu-ko">tagliando superato di '+km(-S.mancano)+'</span>':S.mancano<=2000?'<span class="fu-warn">mancano '+km(S.mancano)+'</span>':'<span class="fu-ok">mancano '+km(S.mancano)+'</span>';
+    return '<div class="fu-card"><div class="fu-veic"><span class="fu-ic">🚐</span><div><b>'+e(V.nome||'Furgone')+(V.targa?' · '+e(V.targa):'')+'</b><small>'+e(V.modello||(V.targa?'':'Tocca ✏️ per aggiungere targa, modello e scadenze'))+'</small></div><button type="button" class="fu-ib" data-fuv aria-label="Modifica dati del furgone">✏️</button></div>'
+      +'<div class="fu-kpi"><div><span>Ultimi km registrati</span><b>'+(S.ult?km(S.ult):'—')+'</b></div><div><span>Prossimo tagliando</span><b>'+(S.pross?km(S.pross):'—')+'</b>'+stato+'</div></div>'
+      +(V.revisione||V.assicurazione||V.bollo?'<div class="fu-scs">'+scad('Revisione',V.revisione)+scad('Assicurazione',V.assicurazione)+scad('Bollo',V.bollo)+'</div>':'')
+      +(V.note?'<p class="fu-note">'+e(V.note)+'</p>':'')+'</div>'
+      +'<button type="button" class="fu-btn fu-pri" data-funuovo>＋ Registra km o intervento</button>'
+      +(err?'<p class="fu-err">⚠ '+e(err)+(F?' · vedi l’ultima copia salvata':'')+'</p>':'')+(coda().length?'<p class="fu-err">'+coda().length+' modifiche da inviare: partono appena c’è campo.</p>':'')
+      +'<h3 class="fu-h">Storico interventi ('+L.length+')</h3>'
+      +(L.length?L.map(function(x){ return '<button type="button" class="fu-it" data-fuit="'+e(x.id)+'"><span class="fu-d"><b>'+e(dIt(x.data))+'</b><small>'+e(km(x.km))+'</small></span><span class="fu-t"><b>'+e(x.tipo||'Intervento')+(x.officina?' · '+e(x.officina):'')+'</b>'+(x.note?'<small>'+e(x.note)+'</small>':'')+(x.costo?'<small>'+Number(x.costo).toLocaleString('it-IT',{style:'currency',currency:'EUR'})+'</small>':'')+(x.autore?'<small class="fu-aut">'+e(x.autore)+'</small>':'')+'</span><em>›</em></button>'; }).join(''):(car?'<p class="fu-vuoto">Carico…</p>':'<p class="fu-vuoto">Nessun intervento registrato.</p>')); }
+  function vForm(){ var x=sel||{}, nuovo=!x.id;
+    return '<h3 class="fu-h">'+(nuovo?'Nuovo intervento':'Modifica intervento')+'</h3><div class="fu-form">'
+      +'<label>Data<input type="date" data-f="data" value="'+e(x.data||new Date().toISOString().slice(0,10))+'"></label>'
+      +'<label>Chilometri<input type="number" inputmode="numeric" data-f="km" value="'+e(x.km||'')+'" placeholder="es. 70500"></label>'
+      +'<label>Tipo<select data-f="tipo">'+TIPI.map(function(t){ return '<option'+((x.tipo||'Lettura km')===t?' selected':'')+'>'+t+'</option>'; }).join('')+'</select></label>'
+      +'<label>Officina / dove<input data-f="officina" value="'+e(x.officina||'')+'" placeholder="es. Bruno"></label>'
+      +'<label>Costo € (facoltativo)<input type="number" inputmode="decimal" step="0.01" data-f="costo" value="'+e(x.costo||'')+'"></label>'
+      +'<label>Prossimo tagliando a km (facoltativo)<input type="number" inputmode="numeric" data-f="prossimoKm" value="'+e(x.prossimoKm||'')+'" placeholder="vuoto = +'+situazione().int.toLocaleString('it-IT')+' km"></label>'
+      +'<label class="fu-w">Note<textarea rows="3" data-f="note" placeholder="cosa è stato fatto, cosa segnala il cruscotto…">'+e(x.note||'')+'</textarea></label></div>'
+      +'<button type="button" class="fu-btn fu-pri" data-fusalva>Salva</button>'+(nuovo?'':'<button type="button" class="fu-btn fu-del" data-fuelimina>Elimina intervento</button>')+'<button type="button" class="fu-btn" data-fulista>Annulla</button>'; }
+  function vVeic(){ var V=(F&&F.veicolo)||{};
+    return '<h3 class="fu-h">Dati del furgone</h3><div class="fu-form">'
+      +'<label>Nome<input data-v="nome" value="'+e(V.nome||'Furgone')+'"></label><label>Targa<input data-v="targa" value="'+e(V.targa||'')+'"></label>'
+      +'<label class="fu-w">Modello<input data-v="modello" value="'+e(V.modello||'')+'"></label>'
+      +'<label>Scadenza revisione<input type="date" data-v="revisione" value="'+e(V.revisione||'')+'"></label><label>Scadenza assicurazione<input type="date" data-v="assicurazione" value="'+e(V.assicurazione||'')+'"></label>'
+      +'<label>Scadenza bollo<input type="date" data-v="bollo" value="'+e(V.bollo||'')+'"></label><label>Tagliando ogni (km)<input type="number" data-v="intervallo" value="'+e(V.intervallo||20000)+'"></label>'
+      +'<label class="fu-w">Note<textarea rows="2" data-v="note">'+e(V.note||'')+'</textarea></label></div>'
+      +'<button type="button" class="fu-btn fu-pri" data-fuvsalva>Salva</button><button type="button" class="fu-btn" data-fulista>Annulla</button>'; }
+  function disegna(){ var o=document.getElementById('fuOv'); if(!o) return;
+    o.querySelector('.fu-body').innerHTML=vista==='form'?vForm():vista==='veic'?vVeic():vLista(); }
+  function chiudi(){ var o=document.getElementById('fuOv'); if(o) o.remove(); document.documentElement.classList.remove('fu-aperto'); }
+  function apri(){ chiudi(); var o=document.createElement('div'); o.id='fuOv'; o.innerHTML='<div class="fu-top"><button type="button" class="fu-ib" data-fuchiudi aria-label="Chiudi">‹</button><b>Scheda furgone</b><button type="button" class="fu-ib" data-fuagg aria-label="Aggiorna">↻</button></div><div class="fu-body"></div>';
+    document.body.appendChild(o); document.documentElement.classList.add('fu-aperto'); vista='lista'; sel=null; disegna(); carica();
+    o.addEventListener('click', function(ev){ var t=ev.target.closest('button'); if(!t) return; var d=t.dataset;
+      if(d.fuchiudi!==undefined){ if(vista!=='lista'){ vista='lista'; disegna(); } else chiudi(); }
+      else if(d.fuagg!==undefined) carica();
+      else if(d.funuovo!==undefined){ sel=null; vista='form'; disegna(); o.querySelector('.fu-body').scrollTop=0; }
+      else if(d.fuit){ sel=lista().find(function(x){ return x.id===d.fuit; })||null; vista='form'; disegna(); }
+      else if(d.fuv!==undefined){ vista='veic'; disegna(); }
+      else if(d.fulista!==undefined){ vista='lista'; disegna(); }
+      else if(d.fusalva!==undefined){ var iv={}; o.querySelectorAll('[data-f]').forEach(function(i){ iv[i.dataset.f]=i.value.trim(); });
+        if(!iv.km && !iv.note){ alert('Scrivi almeno i chilometri o una nota'); return; }
+        ['km','prossimoKm'].forEach(function(k){ iv[k]=iv[k]?Math.round(+iv[k])||null:null; }); iv.costo=iv.costo?Math.round(+iv.costo*100)/100:null;
+        iv.id=(sel&&sel.id)||('fu_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)); iv.autore=(opts.chi&&opts.chi())||''; iv.agg=new Date().toISOString();
+        fai({azione:'salva', iv:iv}); vista='lista'; sel=null; disegna(); }
+      else if(d.fuelimina!==undefined){ if(sel && confirm('Eliminare questo intervento dallo storico?')){ fai({azione:'elimina', id:sel.id}); vista='lista'; sel=null; disegna(); } }
+      else if(d.fuvsalva!==undefined){ var v={}; o.querySelectorAll('[data-v]').forEach(function(i){ v[i.dataset.v]=i.value.trim(); }); v.intervallo=Math.round(+v.intervallo)||20000; fai({azione:'veicolo', v:v}); vista='lista'; disegna(); }
+    }); }
+  if(!document.getElementById('fuCss')){ var st=document.createElement('style'); st.id='fuCss'; st.textContent='html.fu-aperto,html.fu-aperto body{overflow:hidden}'
+    +'#fuOv{position:fixed;inset:0;z-index:99990;background:#f6f4ef;display:flex;flex-direction:column;font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:#222}'
+    +'#fuOv .fu-top{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 10px;background:#fff;border-bottom:1px solid #e8e2d6}#fuOv .fu-top b{flex:1;font-size:18px}'
+    +'#fuOv .fu-ib{border:0;background:#f1ede4;border-radius:12px;min-width:42px;height:42px;font-size:20px;cursor:pointer}'
+    +'#fuOv .fu-body{flex:1;overflow:auto;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 30px);max-width:760px;width:100%;margin:0 auto;box-sizing:border-box}'
+    +'#fuOv .fu-card{background:#fff;border-radius:16px;padding:14px;box-shadow:0 1px 3px rgba(0,0,0,.06);margin:0 0 12px}'
+    +'#fuOv .fu-veic{display:flex;align-items:center;gap:12px}#fuOv .fu-veic>div{flex:1;display:flex;flex-direction:column}#fuOv .fu-veic small{color:#777}#fuOv .fu-ic{font-size:34px}'
+    +'#fuOv .fu-kpi{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}#fuOv .fu-kpi>div{background:#f8f6f1;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:2px}#fuOv .fu-kpi span{font-size:12px;color:#777}#fuOv .fu-kpi b{font-size:18px}'
+    +'#fuOv .fu-ok{color:#2e8b57;font-weight:600;font-size:13px}#fuOv .fu-warn{color:#c47a00;font-weight:600;font-size:13px}#fuOv .fu-ko{color:#c62828;font-weight:700;font-size:13px}'
+    +'#fuOv .fu-scs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}#fuOv .fu-sc{border-radius:10px;padding:8px;background:#f8f6f1;display:flex;flex-direction:column;font-size:12px}#fuOv .fu-sc b{font-size:13px;color:#222}'
+    +'#fuOv .fu-note{margin:10px 0 0;color:#555;font-size:14px}'
+    +'#fuOv .fu-btn{display:block;width:100%;border:1px solid #ddd5c6;background:#fff;border-radius:14px;padding:13px;font:600 16px system-ui,-apple-system,sans-serif;margin:0 0 10px;cursor:pointer;color:#222}#fuOv .fu-pri{background:#f39a3b;border-color:#f39a3b;color:#fff}#fuOv .fu-del{color:#c62828}'
+    +'#fuOv .fu-h{margin:16px 2px 8px;font-size:15px;text-transform:uppercase;letter-spacing:.04em;color:#777}'
+    +'#fuOv .fu-it{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#fff;border:0;border-radius:14px;padding:12px;margin:0 0 8px;box-shadow:0 1px 2px rgba(0,0,0,.05);font:inherit;color:inherit;cursor:pointer}'
+    +'#fuOv .fu-d{display:flex;flex-direction:column;min-width:96px}#fuOv .fu-d small{color:#b25d00;font-weight:700}#fuOv .fu-t{flex:1;display:flex;flex-direction:column;gap:2px}#fuOv .fu-t small{color:#666;font-size:13px}#fuOv .fu-t .fu-aut{color:#999;font-size:12px}#fuOv .fu-it em{font-style:normal;color:#bbb;font-size:22px}'
+    +'#fuOv .fu-form{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:#fff;border-radius:16px;padding:14px;margin:0 0 12px}#fuOv .fu-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#666}#fuOv .fu-form .fu-w{grid-column:1/-1}'
+    +'#fuOv .fu-form input,#fuOv .fu-form select,#fuOv .fu-form textarea{font:16px system-ui,-apple-system,sans-serif;padding:10px;border:1px solid #ddd5c6;border-radius:10px;background:#fff;color:#222;width:100%;box-sizing:border-box}'
+    +'#fuOv .fu-err{color:#9a2c00;font-size:13px;margin:0 2px 10px}#fuOv .fu-vuoto{color:#777;text-align:center;padding:20px}'
+    +'@media (max-width:420px){#fuOv .fu-form{grid-template-columns:1fr}#fuOv .fu-scs{grid-template-columns:1fr 1fr}}';
+    document.head.appendChild(st); }
+  return {apri:apri, carica:carica, situazione:function(){ return F?situazione():null; }, dati:function(){ return F; }, applica:applica};
+};
+
+/* scheda furgone nell'app MOL: stesso file DATI/furgone.json dei rilevatori, letto e scritto con gLeggi/gScrivi */
+function furLeggiFile(){ return rpc0('gLeggi',[tok(),'DATI/furgone.json',0],20000).then(function(x){ return JSON.parse(new TextDecoder().decode(bin(x.b64))); }, function(e){ if(e&&(e.codice==='nontrovato'||/non trovato/i.test(e.message||''))) return {v:1,veicolo:{nome:'Furgone',intervallo:20000},interventi:[]}; throw e; }); }
+var FUR=FURGONE_UI({chiave:'gm_furgone', chi:function(){ return nome()||''; }, dopo:function(){ if(!document.getElementById('fuOv')) ridisegna(); },
+  leggi:function(){ if(!tok()) return Promise.reject(new Error('Rientra con il PIN')); return furLeggiFile(); },
+  op:function(o){ if(!tok()) return Promise.reject(new Error('Rientra con il PIN')); return furLeggiFile().then(function(G){ G=FUR.applica(G,o); G.agg=new Date().toISOString(); return rpc0('gScrivi',[tok(),'DATI/furgone.json',JSON.stringify(G),{}],30000).then(function(){ return G; }); }); }});
+document.addEventListener('click', function(e){ if(e.target.closest&&e.target.closest('[data-furgone]')){ e.preventDefault(); FUR.apri(); } });
+setTimeout(function(){ try{ if(tok()) FUR.carica(); }catch(e){} }, 4000);
 })();
