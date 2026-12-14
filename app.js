@@ -128,7 +128,7 @@ function vHome(){ if(!D) return {testa:testa('Gestionale'),corpo:'<div class="sp
     +'<button type="button" class="k ve" data-pf="lavoro"><i>✅</i><b>'+acc.length+'</b><span>accettati nel '+anno+' · '+eur(acc.reduce(function(s,x){ return s+(+x.p.totale||0); },0))+'</span></button>'
     +'<button type="button" class="k bl" data-pf="lavoro"><i>🛠</i><b>'+lav.length+'</b><span>lavori in corso</span></button></div>'
     +'<a class="riga" href="../rilievo-misure/v2/" style="margin:0 0 10px"><span class="av" style="background:#6b4fbb">📏</span><span class="rt"><b>Rilievi misure</b><small>Apri l\'app dei rilievi</small></span><span class="chev">›</span></a>'
-    +(function(){ var S=FUR&&FUR.situazione(), t=S&&S.mancano!=null?(S.mancano<=0?'⚠ tagliando superato':S.mancano<=2000?'⚠ tagliando tra '+S.mancano.toLocaleString('it-IT')+' km':'prossimo tagliando tra '+S.mancano.toLocaleString('it-IT')+' km'):'km, tagliandi e storico interventi'; return '<button type="button" class="riga" data-furgone style="margin:0 0 14px"><span class="av" style="background:#2f6fb0">🚐</span><span class="rt"><b>Scheda furgone</b><small>'+esc(t)+'</small></span><span class="chev">›</span></button>'; })()
+    +(function(){ var S=FUR&&FUR.situazione(), t=S&&S.mancano!=null?(S.mancano<=0?'⚠ tagliando superato':S.mancano<=2000?'⚠ tagliando tra '+S.mancano.toLocaleString('it-IT')+' km':'prossimo tagliando tra '+S.mancano.toLocaleString('it-IT')+' km'):'km, tagliandi e storico interventi'; return '<button type="button" class="riga" data-furgone style="margin:0 0 10px"><span class="av" style="background:#2f6fb0">🚐</span><span class="rt"><b>Scheda furgone</b><small>'+esc(t)+'</small></span><span class="chev">›</span></button>'+'<button type="button" class="riga" data-raccolta style="margin:0 0 14px"><span class="av" style="background:#3a8f4b">♻️</span><span class="rt"><b>Raccolta differenziata</b><small>Calendario utenze non domestiche · Cerveteri</small></span><span class="chev">›</span></button>'; })()
     +(function(){ var I=incL().filter(function(x){ return statoInc(x)!=='chiuso'; }).sort(function(a,b){ return String(a.data||'9').localeCompare(String(b.data||'9')); }); return I.length?'<div class="sez"><h2>Lavori e assistenze aperte ('+I.length+')</h2></div>'+I.slice(0,5).map(function(x){ var cc=cliente(x.clienteId); return rigaInc(x).replace('<div class="r1"><b>','<div class="r1"><b>'+esc(cc?cc.nome:(x.cliente||{}).nome||'')+' · '); }).join(''):''; })()
     +(ric.length?'<div class="sez"><h2>Da ricontattare</h2><button type="button" data-pf="ricontattare">Tutti</button></div><div class="lista">'+ric.slice(0,4).map(rigaPrev).join('')+'</div>':'')
     +(EV.length?'<div class="sez"><h2>Prossimi appuntamenti</h2></div><div class="lista">'+EV.map(function(e){ var d=new Date(e.inizio); return '<div class="ev"><span class="d"><b>'+d.getDate()+'</b><span>'+d.toLocaleDateString('it-IT',{month:'short'})+'</span></span><span class="rt"><b>'+esc(e.titolo||'')+'</b><small>'+(e.tutto?'tutto il giorno':d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}))+(e.luogo?' · '+esc(e.luogo):'')+'</small></span>'+(e.clienteId&&cliente(e.clienteId)?'<button type="button" class="ib" style="box-shadow:none;background:#f6f4ef" data-cli="'+esc(e.clienteId)+'">›</button>':'')+'</div>'; }).join('')+'</div>':'')
@@ -457,5 +457,30 @@ var FUR=FURGONE_UI({chiave:'gm_furgone', chi:function(){ return nome()||''; }, d
   leggi:function(){ if(!tok()) return Promise.reject(new Error('Rientra con il PIN')); return furLeggiFile(); },
   op:function(o){ if(!tok()) return Promise.reject(new Error('Rientra con il PIN')); return furLeggiFile().then(function(G){ G=FUR.applica(G,o); G.agg=new Date().toISOString(); return rpc0('gScrivi',[tok(),'DATI/furgone.json',JSON.stringify(G),{}],30000).then(function(){ return G; }); }); }});
 document.addEventListener('click', function(e){ if(e.target.closest&&e.target.closest('[data-furgone]')){ e.preventDefault(); FUR.apri(); } });
+/* calendario raccolta differenziata (utenze non domestiche, Cerveteri) — tile accanto a Furgone (14/12/2026) */
+var RACCOLTA=(function(){
+  var IMG='../rilievo-misure/v2/raccolta-cerveteri.jpg', PDF='../rilievo-misure/v2/raccolta-cerveteri.pdf';
+  function stile(){ if(document.getElementById('racSt')) return; var st=document.createElement('style'); st.id='racSt';
+    st.textContent='#racOv{position:fixed;inset:0;z-index:99990;background:#f6f4ef;display:flex;flex-direction:column;font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:#222}'
+    +'#racOv .rc-top{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 10px;background:#fff;border-bottom:1px solid #e8e2d6}#racOv .rc-top b{flex:1;font-size:18px}'
+    +'#racOv .rc-ib{border:0;background:#f1ede4;border-radius:12px;min-width:42px;height:42px;font-size:20px;cursor:pointer;color:#222;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;padding:0 10px}'
+    +'#racOv .rc-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:10px 10px calc(env(safe-area-inset-bottom,0px) + 24px)}'
+    +'#racOv .rc-body img{display:block;width:100%;max-width:900px;margin:0 auto;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.12);background:#fff;cursor:zoom-in}'
+    +'#racOv.zoom .rc-body img{width:240%;max-width:none;cursor:zoom-out}'
+    +'#racOv .rc-hint{text-align:center;color:#777;font-size:13px;margin:8px 0 0}'
+    +'html.rc-aperto,html.rc-aperto body{overflow:hidden}';
+    document.head.appendChild(st); }
+  function chiudi(){ var o=document.getElementById('racOv'); if(o) o.remove(); document.documentElement.classList.remove('rc-aperto'); }
+  function apri(){ chiudi(); stile(); var o=document.createElement('div'); o.id='racOv';
+    o.innerHTML='<div class="rc-top"><button type="button" class="rc-ib" data-rcchiudi aria-label="Chiudi">‹</button><b>♻️ Raccolta differenziata</b><a class="rc-ib" href="'+PDF+'" target="_blank" rel="noopener" data-rcpdf aria-label="Apri il PDF">PDF</a><button type="button" class="rc-ib" data-rczoom aria-label="Ingrandisci">🔍</button></div>'
+      +'<div class="rc-body"><img src="'+IMG+'" alt="Calendario di raccolta differenziata per utenze non domestiche, Cerveteri"><p class="rc-hint">Tocca il calendario o 🔍 per ingrandire. Utenze non domestiche · Cerveteri</p></div>';
+    o.addEventListener('click', function(e){ var t=e.target;
+      if(t.closest('[data-rcchiudi]')){ chiudi(); return; }
+      if(t.closest('[data-rczoom]') || t.tagName==='IMG'){ o.classList.toggle('zoom'); return; }
+      if(t.closest('[data-rcpdf]') && window.MOLAndroid && MOLAndroid.apri){ e.preventDefault(); try{ MOLAndroid.apri('https://stefmcnamara-maestri.github.io/rilievo-misure/v2/raccolta-cerveteri.pdf'); }catch(x){} } });
+    document.body.appendChild(o); document.documentElement.classList.add('rc-aperto'); }
+  return {apri:apri, chiudi:chiudi};
+})();
+document.addEventListener('click', function(e){ if(e.target.closest&&e.target.closest('[data-raccolta]')){ e.preventDefault(); RACCOLTA.apri(); } });
 setTimeout(function(){ try{ if(tok()) FUR.carica(); }catch(e){} }, 4000);
 })();
