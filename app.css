@@ -104,3 +104,14 @@ label.lb{display:block;font-size:13px;font-weight:700;color:var(--mut);margin:12
 .iter i{width:28px;height:28px;border-radius:50%;background:#eee9e1;color:#777;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:800}
 .iter span.ok{color:var(--ok,#1e6b3a)}.iter span.ok i{background:#e5f4ea;color:#1e6b3a}.iter span.on{color:#1b1b1b}.iter span.on i{background:#f39a3b;color:#fff}
 .pill.p{background:#fde3df;color:#b42318}
+
+/* selettore giorni e attività (15/12/2026) */
+.gsel{background:#fff;border:1px solid #e6e0d4;border-radius:14px;padding:8px}
+.gsg{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.gsw{text-align:center;font-size:11px;color:var(--mut);font-weight:700}
+.gsd{border:1px solid #e6e0d4;background:#fff;border-radius:10px;min-height:42px;font:600 15px system-ui,-apple-system,sans-serif;color:#1b1b1b;padding:2px;line-height:1.1}
+.gsd small{display:block;font-size:10px;color:#a0661c;font-weight:600}
+.gsd.oggi{border:2px solid #f39a3b}.gsd.pass{color:#aaa}
+.gsd.on{background:#f39a3b;border-color:#e08a1e;color:#fff}.gsd.on small{color:#fff}
+.gsr{margin:6px 2px 0;font-size:13px;color:var(--mut)}
+.pc.atv.ok{opacity:.7}

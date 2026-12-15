@@ -98,7 +98,7 @@ var svg=function(k){ return '<svg viewBox="0 0 24 24" fill="none" stroke="curren
 function barra(){ return '<nav class="nav">'+[['home','Home'],['cli','Clienti'],['piu','Nuovo'],['prev','Preventivi'],['altro','Altro']].map(function(x){
   return x[0]==='piu'?'<button type="button" class="piu" data-nuovo><span>＋</span>Nuovo</button>':'<button type="button" data-tab="'+x[0]+'" class="'+(tab===x[0]&&!pila.length?'on':'')+'">'+svg(x[0])+x[1]+'</button>'; }).join('')+'</nav>'; }
 function disegna(anim){ var s=pila.length?pila[pila.length-1]:{t:tab}, h;
-  if(s.t==='cliente') h=vCliente(s.id); else if(s.t==='cli') h=vClienti(); else if(s.t==='prev') h=vPreventivi(); else if(s.t==='altro') h=vAltro(); else h=vHome();
+  if(s.t==='cliente') h=vCliente(s.id); else if(s.t==='cli') h=vClienti(); else if(s.t==='prev') h=vPreventivi(); else if(s.t==='altro') h=vAltro(); else if(s.t==='att') h=vAttivita(); else h=vHome();
   var y=anim?0:(document.querySelector('.scr')||{}).scrollTop||0;
   $app.innerHTML='<div class="scr '+(anim||'')+'">'+h.corpo+'</div><header class="top">'+h.testa+'</header>'+barra();
   var sc=$app.querySelector('.scr'); sc.scrollTop=y; sc.addEventListener('scroll',function(){ $app.querySelector('.top').classList.toggle('ombra',sc.scrollTop>4); },{passive:true});
@@ -128,6 +128,8 @@ function vHome(){ if(!D) return {testa:testa('Gestionale'),corpo:'<div class="sp
     +'<button type="button" class="k ve" data-pf="lavoro"><i>✅</i><b>'+acc.length+'</b><span>accettati nel '+anno+' · '+eur(acc.reduce(function(s,x){ return s+(+x.p.totale||0); },0))+'</span></button>'
     +'<button type="button" class="k bl" data-pf="lavoro"><i>🛠</i><b>'+lav.length+'</b><span>lavori in corso</span></button></div>'
     +'<a class="riga" href="../rilievo-misure/v2/" style="margin:0 0 10px"><span class="av" style="background:#6b4fbb">📏</span><span class="rt"><b>Rilievi misure</b><small>Apri l\'app dei rilievi</small></span><span class="chev">›</span></a>'
+    +'<button type="button" class="riga" data-aggcal style="margin:0 0 10px"><span class="av" style="background:#2f9e8f">📅</span><span class="rt"><b>Aggiungi a calendario</b><small>Montaggio, rilievo, sopralluogo o assistenza a chi vuoi</small></span><span class="chev">›</span></button>'
+    +'<button type="button" class="riga" data-attiv style="margin:0 0 10px"><span class="av" style="background:#1e3a5f">👷</span><span class="rt"><b>Attività dipendenti</b><small>Cosa fa ogni installatore · cambia giorni e persone</small></span><span class="chev">›</span></button>'
     +(function(){ var S=FUR&&FUR.situazione(), t=S&&S.mancano!=null?(S.mancano<=0?'⚠ tagliando superato':S.mancano<=2000?'⚠ tagliando tra '+S.mancano.toLocaleString('it-IT')+' km':'prossimo tagliando tra '+S.mancano.toLocaleString('it-IT')+' km'):'km, tagliandi e storico interventi'; return '<button type="button" class="riga" data-furgone style="margin:0 0 10px"><span class="av" style="background:#2f6fb0">🚐</span><span class="rt"><b>Scheda furgone</b><small>'+esc(t)+'</small></span><span class="chev">›</span></button>'+'<button type="button" class="riga" data-raccolta style="margin:0 0 14px"><span class="av" style="background:#3a8f4b">♻️</span><span class="rt"><b>Raccolta differenziata</b><small>Calendario utenze non domestiche · Cerveteri</small></span><span class="chev">›</span></button>'; })()
     +(function(){ var I=incL().filter(function(x){ return statoInc(x)!=='chiuso'; }).sort(function(a,b){ return String(a.data||'9').localeCompare(String(b.data||'9')); }); return I.length?'<div class="sez"><h2>Lavori e assistenze aperte ('+I.length+')</h2></div>'+I.slice(0,5).map(function(x){ var cc=cliente(x.clienteId); return rigaInc(x).replace('<div class="r1"><b>','<div class="r1"><b>'+esc(cc?cc.nome:(x.cliente||{}).nome||'')+' · '); }).join(''):''; })()
     +(ric.length?'<div class="sez"><h2>Da ricontattare</h2><button type="button" data-pf="ricontattare">Tutti</button></div><div class="lista">'+ric.slice(0,4).map(rigaPrev).join('')+'</div>':'')
@@ -171,7 +173,7 @@ function vAltro(){ return {testa:testa('Altro'), corpo:'<div class="lista">'
   +'<button type="button" class="riga" data-agg><span class="av" style="background:#1d4f91">↻</span><span class="rt"><b>Aggiorna i dati</b><small>'+(D&&D.t?'Ultimo: '+new Date(D.t).toLocaleString('it-IT'):'')+'</small></span></button>'
   +'<button type="button" class="riga" data-esci><span class="av" style="background:#b42318">⎋</span><span class="rt"><b>Esci</b><small>Accesso di '+esc(nome())+'</small></span></button></div>'
   +'<p class="ptr" style="margin-top:20px">Gestionale MOL · app '+VER+'</p>'}; }
-var VER='2026-12-13a';
+var VER='2026-12-15a';
 /* app Android: ritorno dal configuratore (che resta aperto in sottofondo) → tolgo l'avviso e aggiorno i dati */
 window.MOL_RITORNO=function(){ document.querySelectorAll('.apro').forEach(function(e){ e.remove(); }); try{ aggiorna(true); }catch(e){} };
 
@@ -483,4 +485,89 @@ var RACCOLTA=(function(){
 })();
 document.addEventListener('click', function(e){ if(e.target.closest&&e.target.closest('[data-raccolta]')){ e.preventDefault(); RACCOLTA.apri(); } });
 setTimeout(function(){ try{ if(tok()) FUR.carica(); }catch(e){} }, 4000);
+/* ---------------- AGGIUNGI A CALENDARIO e ATTIVITÀ DEI DIPENDENTI (15/12/2026) ----------------
+   Come nella Home del configuratore del PC: montaggio, rilievo, sopralluogo, assistenza; cliente in archivio o nuovo, nostro o conto terzi (NEW TIME o altro);
+   uno o più giorni (anche non consecutivi), uno o più installatori. Lavori e assistenze: si cambiano giorni e persone, si toglie un giorno o l'assegnazione, si eliminano. */
+var ATV={d:null,t:0,car:false};
+var isoG=function(d){ return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); };
+var gF=function(g){ return new Date(g+'T12:00:00').toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'}); };
+function giorniDi(x){ if(x.giorni&&x.giorni.length) return x.giorni.slice().sort(); if(!x.data) return []; var L=[], d=new Date(x.data+'T12:00:00'), f=x.dataFine&&x.dataFine>x.data?x.dataFine:x.data; while(isoG(d)<=f&&L.length<62){ L.push(isoG(d)); d.setDate(d.getDate()+1); } return L; }
+function giorniTxt(G,ora){ if(!G.length) return 'giorni da fissare'; return (G.length>3?gF(G[0])+' … '+gF(G[G.length-1])+' ('+G.length+' giorni)':G.map(gF).join(', '))+(ora?' · ore '+ora:''); }
+async function caricaAtv(forza){ if(ATV.car||!tok()) return; if(!forza&&ATV.d&&Date.now()-ATV.t<60000) return; ATV.car=true;
+  try{ ATV.d=await rpc('gAttivita',[tok()],30000); ATV.t=Date.now(); }catch(e){ toast('Attività non caricate: '+e.message,true); } ATV.car=false; ridisegna(); }
+function assDi(x){ return (x.rilevatori&&x.rilevatori.length?x.rilevatori:(x.rilevatore&&x.rilevatore.id!=='*'?[x.rilevatore]:[])).filter(Boolean); }
+function selGiorni(sel,uno){ var oggi=isoG(new Date()), S={}; (sel||[]).forEach(function(g){ S[g]=1; }); var b=new Date(oggi+'T12:00:00'); b.setDate(b.getDate()-((b.getDay()+6)%7));
+  var h='<div class="gsel" data-uno="'+(uno?1:'')+'"><div class="gsg">'+['L','M','M','G','V','S','D'].map(function(w){ return '<span class="gsw">'+w+'</span>'; }).join('');
+  for(var i=0;i<42;i++){ var d=new Date(b); d.setDate(d.getDate()+i); var k=isoG(d); h+='<button type="button" class="gsd'+(S[k]?' on':'')+(k===oggi?' oggi':'')+(k<oggi?' pass':'')+'" data-gs="'+k+'">'+(d.getDate()===1||i===0?'<small>'+d.toLocaleDateString('it-IT',{month:'short'})+'</small>':'')+d.getDate()+'</button>'; }
+  return h+'</div><p class="gsr">'+(sel&&sel.length?esc(giorniTxt(sel.slice().sort())):'Tocca i giorni (anche non consecutivi)')+'</p></div>'; }
+function leggiGiorni(bg){ return [].slice.call(bg.querySelectorAll('.gsd.on')).map(function(b){ return b.dataset.gs; }).sort(); }
+function selPersone(sel){ var R=(ATV.d&&ATV.d.rilevatori)||(D&&D.rilevatori)||[]; return R.length?'<div class="rchips">'+R.map(function(r){ return '<button type="button" class="chipr'+((sel||[]).indexOf(r.id)>=0?' on':'')+'" data-pp="'+esc(r.id)+'">👷 '+esc(r.nome)+'</button>'; }).join('')+'</div>':'<p class="avviso">Nessun installatore con PIN.</p>'; }
+function attivaScelte(bg){ bg.addEventListener('click',function(e){ var g=e.target.closest('[data-gs]'); if(g){ var box=g.closest('.gsel'); if(box.dataset.uno){ box.querySelectorAll('.gsd.on').forEach(function(x){ if(x!==g) x.classList.remove('on'); }); } g.classList.toggle('on'); var G=leggiGiorni(box); box.querySelector('.gsr').textContent=G.length?giorniTxt(G):'Tocca i giorni (anche non consecutivi)'; return; }
+  var p=e.target.closest('[data-pp]'); if(p){ p.classList.toggle('on'); return; } var t=e.target.closest('[data-tt]'); if(t){ bg.querySelectorAll('[data-tt]').forEach(function(x){ x.classList.toggle('on',x===t); }); var uno=t.dataset.tt==='rilievo'||t.dataset.tt==='sopralluogo', box2=bg.querySelector('.gsel'); box2.dataset.uno=uno?1:''; if(uno){ var on=box2.querySelectorAll('.gsd.on'); for(var i=1;i<on.length;i++) on[i].classList.remove('on'); } return; }
+  var di=e.target.closest('[data-di]'); if(di){ bg.querySelectorAll('[data-di]').forEach(function(x){ x.classList.toggle('on',x===di); }); bg.querySelector('[data-terzi]').hidden=di.dataset.di!=='terzi'; return; } }); }
+function foglioCal(pre){ pre=pre||{}; if(!ATV.d) caricaAtv(false); var F=(ATV.d&&ATV.d.finali)||[], CO=((ATV.d&&ATV.d.committenti)||[]).map(function(c){ return c.nome; }); if(CO.indexOf('NEW TIME')<0) CO.unshift('NEW TIME');
+  var bg=foglio('<h3>📅 Aggiungi a calendario</h3><p class="sub">Arriva nell’app Rilievi di chi scegli, nella dashboard e nel configuratore.</p>'
+    +'<label class="lb">Tipo di attività</label><div class="rchips">'+[['montaggio','🛠 Montaggio'],['rilievo','📏 Rilievo'],['sopralluogo','🧭 Sopralluogo'],['assistenza','🔧 Assistenza']].map(function(t,i){ return '<button type="button" class="chipr'+(i===0?' on':'')+'" data-tt="'+t[0]+'">'+t[1]+'</button>'; }).join('')+'</div>'
+    +'<label class="lb">Cliente *</label><input class="in" data-cn list="calCli" placeholder="cerca o scrivi un cliente nuovo" autocomplete="off"><datalist id="calCli">'+(D?D.clienti:[]).map(function(c){ return '<option value="'+esc(c.nome)+'">'; }).join('')+F.map(function(f){ return '<option value="'+esc(f.nome)+'">conto terzi '+esc(f.comm||'')+'</option>'; }).join('')+'</datalist><p class="gsr" data-ric></p>'
+    +'<label class="lb">Telefono</label><input class="in" data-ct inputmode="tel"><label class="lb">Indirizzo del lavoro</label><input class="in" data-ci placeholder="via, numero, comune">'
+    +'<label class="lb">Di chi è il lavoro</label><div class="rchips"><button type="button" class="chipr on" data-di="nostro">🏠 Nostro</button><button type="button" class="chipr" data-di="terzi">🤝 Conto terzi</button></div>'
+    +'<div data-terzi hidden><label class="lb">Committente</label><div class="rchips">'+CO.map(function(n,i){ return '<button type="button" class="chipr'+(i===0?' on':'')+'" data-co="'+esc(n)+'">'+esc(n)+'</button>'; }).join('')+'<button type="button" class="chipr" data-co="__altro">Altro…</button></div><input class="in" data-coa placeholder="nome del committente" hidden></div>'
+    +'<label class="lb">Cosa c’è da fare</label><textarea class="in" rows="2" data-cc></textarea>'
+    +'<label class="lb">Giorni *</label>'+selGiorni(pre.giorni||[],false)+'<label class="lb">Ora di inizio</label><input class="in" type="time" value="08:00" data-co2>'
+    +'<label class="lb">Manda a</label>'+selPersone(pre.pers?[pre.pers]:[])
+    +'<label class="lb">Note per l’installatore</label><textarea class="in" rows="2" data-cno></textarea>'
+    +'<div class="btns"><button type="button" class="btn pri" data-calok>📤 Aggiungi e invia</button></div>');
+  attivaScelte(bg);
+  bg.addEventListener('click',function(e){ var co=e.target.closest('[data-co]'); if(co){ bg.querySelectorAll('[data-co]').forEach(function(x){ x.classList.toggle('on',x===co); }); bg.querySelector('[data-coa]').hidden=co.dataset.co!=='__altro'; } });
+  var nIn=bg.querySelector('[data-cn]'); nIn.addEventListener('input',function(){ var v=nIn.value.trim().toLowerCase(), c=D&&D.clienti.find(function(x){ return String(x.nome).toLowerCase()===v; }), f=!c&&F.find(function(x){ return String(x.nome).toLowerCase()===v; }), r=bg.querySelector('[data-ric]');
+    if(c){ bg.querySelector('[data-ct]').value=c.tel||''; bg.querySelector('[data-ci]').value=c.cantiere||c.indirizzo||''; bg.querySelector('[data-di="nostro"]').click(); r.textContent='✓ Cliente in archivio ('+(c.codice||'')+')'; nIn.dataset.cid=c.id; }
+    else if(f){ bg.querySelector('[data-ct]').value=f.tel||''; bg.querySelector('[data-ci]').value=f.indirizzo||''; bg.querySelector('[data-di="terzi"]').click(); var b=[].slice.call(bg.querySelectorAll('[data-co]')).find(function(x){ return x.dataset.co.toLowerCase()===String(f.comm||'').toLowerCase(); }); if(b) b.click(); r.textContent='✓ Cliente finale conto terzi'+(f.comm?' di '+f.comm:''); nIn.dataset.cid=''; }
+    else { r.textContent=v.length>2?'Cliente nuovo: verrà creato. Scegli se è nostro o conto terzi.':''; nIn.dataset.cid=''; } });
+  bg.querySelector('[data-calok]').addEventListener('click',async function(){ var b=this, q=function(s){ return bg.querySelector(s); }, di=q('[data-di].on').dataset.di, co=q('[data-co].on'), comm=co?(co.dataset.co==='__altro'?q('[data-coa]').value.trim():co.dataset.co):'';
+    var op={azione:'crea', tipo:q('[data-tt].on').dataset.tt, nome:nIn.value.trim(), clienteId:nIn.dataset.cid||'', tel:q('[data-ct]').value, indirizzo:q('[data-ci]').value, di:di, comm:comm, cosa:q('[data-cc]').value, giorni:leggiGiorni(bg), ora:q('[data-co2]').value, note:q('[data-cno]').value,
+      rils:[].slice.call(bg.querySelectorAll('[data-pp].on')).map(function(x){ return x.dataset.pp; })};
+    if(!op.nome){ toast('Scrivi il nome del cliente',true); return; } if(!op.giorni.length){ toast('Scegli almeno un giorno',true); return; } if(di==='terzi'&&!comm){ toast('Scrivi il committente',true); return; }
+    b.disabled=true; b.textContent='Invio…';
+    try{ var r=await rpc('gCalendario',[tok(),op],60000); chiudiFoglio(); toast('✓ In calendario'+(op.rils.length?' e mandato':'')+(r&&r.nuovoCliente?' · cliente '+r.nuovoCliente+' creato':'')); caricaInc(); caricaAtv(true); aggiorna(true); }
+    catch(e){ b.disabled=false; b.textContent='📤 Aggiungi e invia'; toast('Non salvato: '+e.message,true); } }); }
+function foglioGestInc(id,giorno){ var x=incL().find(function(y){ return y.id===id; }); if(!x) return; var G=giorniDi(x), T=assDi(x).map(function(t){ return t.id; }), c=x.cliente||{};
+  var bg=foglio('<h3>'+(x.tipo==='assistenza'?'🔧 Assistenza':'🛠 Montaggio')+' · '+esc(c.nome||'')+'</h3><p class="sub">'+(x.terzi?'🤝 conto terzi '+esc(x.terzi.nome||''):'🏠 nostro')+(c.cantiere||c.indirizzo?' · '+esc(c.cantiere||c.indirizzo):'')+'</p>'
+    +'<label class="lb">Giorni</label>'+selGiorni(G,false)+'<label class="lb">Ora di inizio</label><input class="in" type="time" value="'+esc(x.ora||'')+'" data-go>'
+    +'<label class="lb">Chi lo fa</label>'+selPersone(T)+'<label class="lb">Note</label><textarea class="in" rows="2" data-gn>'+esc(x.note||'')+'</textarea>'
+    +'<div class="btns"><button type="button" class="btn pri" data-gk="salva">Salva</button></div>'
+    +'<div class="btns two">'+(giorno&&G.length>1?'<button type="button" class="btn" data-gk="togli">🗓 Togli '+esc(gF(giorno))+'</button>':'')+(T.length?'<button type="button" class="btn" data-gk="sgancia">👷 Togli assegnazione</button>':'')+'</div>'
+    +'<div class="btns"><button type="button" class="btn red" data-gk="elimina">🗑 Elimina</button></div>');
+  attivaScelte(bg);
+  bg.addEventListener('click',async function(e){ var b=e.target.closest('[data-gk]'); if(!b) return; var k=b.dataset.gk, op={azione:'modifica', id:x.id};
+    if(k==='elimina'){ if(!confirm('Eliminare questo lavoro? Sparisce anche dall’app degli installatori.')) return; op.elimina=true; }
+    else if(k==='togli') op.togli=giorno; else if(k==='sgancia') op.sgancia=true;
+    else { op.giorni=leggiGiorni(bg); op.ora=bg.querySelector('[data-go]').value; op.note=bg.querySelector('[data-gn]').value; op.rils=[].slice.call(bg.querySelectorAll('[data-pp].on')).map(function(y){ return y.dataset.pp; }); if(!op.giorni.length){ toast('Scegli almeno un giorno',true); return; } }
+    b.disabled=true; try{ await rpc('gCalendario',[tok(),op],40000); chiudiFoglio(); toast('✓ Salvato'); caricaInc(); }catch(err){ b.disabled=false; toast('Non salvato: '+err.message,true); } }); }
+function foglioGestRil(id){ var r=((ATV.d&&ATV.d.rilievi)||[]).find(function(y){ return y.id===id; }); if(!r) return; var c=r.cliente||{}, ind=c.cantiere||c.indirizzo||'';
+  var bg=foglio('<h3>'+(r.tipo==='sopralluogo'?'🧭 Sopralluogo':'📏 Rilievo')+' · '+esc(c.nome||'')+'</h3><p class="sub">'+esc(ST_RIL[r.stato]||r.stato)+(r.terzi?' · conto terzi '+esc(r.terzi.nome||''):'')+'</p>'
+    +(ind?'<div class="btns"><a class="btn" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(ind)+'" target="_blank" rel="noopener">📍 '+esc(ind)+'</a></div>':'')
+    +(r.note?'<p style="font-size:14px;margin:0 0 8px">'+esc(r.note)+'</p>':'')
+    +'<label class="lb">Giorno</label>'+selGiorni(r.dataApp?[r.dataApp]:[],true)+'<label class="lb">Ora</label><input class="in" type="time" value="'+esc(String(r.oraApp||'').slice(11,16))+'" data-ro>'
+    +'<label class="lb">Chi lo fa</label>'+selPersone(assDi(r).map(function(t){ return t.id; }))
+    +'<div class="btns two"><button type="button" class="btn pri" data-rk="salva">Salva</button><button type="button" class="btn red" data-rk="elimina">🗑 Elimina</button></div>');
+  attivaScelte(bg);
+  bg.addEventListener('click',async function(e){ var b=e.target.closest('[data-rk]'); if(!b) return; var op={azione:'rilievo', id:r.id};
+    if(b.dataset.rk==='elimina'){ if(!confirm('Eliminare questo '+(r.tipo==='sopralluogo'?'sopralluogo':'rilievo')+'?')) return; op.elimina=true; }
+    else { op.giorni=leggiGiorni(bg); op.ora=bg.querySelector('[data-ro]').value; op.rils=[].slice.call(bg.querySelectorAll('[data-pp].on')).map(function(y){ return y.dataset.pp; }); }
+    b.disabled=true; try{ await rpc('gCalendario',[tok(),op],40000); chiudiFoglio(); toast('✓ Salvato'); caricaAtv(true); }catch(err){ b.disabled=false; toast('Non salvato: '+err.message,true); } }); }
+function vAttivita(){ caricaAtv(false); var R=(ATV.d&&ATV.d.rilevatori)||(D&&D.rilevatori)||[], RI=(ATV.d&&ATV.d.rilievi)||[], I=incL().filter(function(x){ return statoInc(x)!=='chiuso'; }), oggi=isoG(new Date());
+  var di=function(x,id){ return assDi(x).some(function(t){ return t.id===id; }); };
+  var vRil=function(r){ var ok=r.stato==='completato'; return '<button type="button" class="pc atv'+(ok?' ok':'')+'" data-gril="'+esc(r.id)+'"><div class="r1"><b>'+(ok?'✓ ':'')+(r.tipo==='sopralluogo'?'🧭 Sopralluogo':'📏 Rilievo')+' · '+esc((r.cliente||{}).nome||'')+'</b></div><div class="tit">'+esc([r.dataApp?gF(r.dataApp)+(r.oraApp?' '+String(r.oraApp).slice(11,16):''):'data da fissare', r.terzi?'conto terzi '+r.terzi.nome:'', (r.cliente||{}).cantiere||(r.cliente||{}).indirizzo||''].filter(Boolean).join(' · '))+'</div></button>'; };
+  var vInc=function(x){ var G=giorniDi(x), fut=G.filter(function(g){ return g>=oggi; }), ok=statoInc(x)==='eseguito'||(G.length&&!fut.length); return '<button type="button" class="pc atv'+(ok?' ok':'')+'" data-ginc="'+esc(x.id)+'"><div class="r1"><b>'+(ok?'✓ ':'')+(x.tipo==='assistenza'?'🔧 Assistenza':'🛠 Montaggio')+' · '+esc((x.cliente||{}).nome||'')+'</b></div><div class="tit">'+esc([giorniTxt(G,x.ora), x.terzi?'conto terzi '+x.terzi.nome:''].filter(Boolean).join(' · '))+'</div></button>'; };
+  var h=R.map(function(t){ var L=RI.filter(function(r){ return di(r,t.id); }).map(vRil).concat(I.filter(function(x){ return di(x,t.id); }).map(vInc));
+    return '<div class="sez"><h2>👷 '+esc(t.nome)+' ('+L.length+')</h2><button type="button" data-aggcal="'+esc(t.id)+'">＋ Assegna</button></div><div class="lista">'+(L.join('')||'<p class="vuoto" style="margin:4px 0">Nessuna attività.</p>')+'</div>'; }).join('');
+  var NA=RI.filter(function(r){ return !assDi(r).length && r.stato!=='completato'; }).map(vRil).concat(I.filter(function(x){ return !x.rilevatore; }).map(vInc));
+  if(NA.length) h+='<div class="sez"><h2>Da assegnare ('+NA.length+')</h2></div><div class="lista">'+NA.join('')+'</div>';
+  return {testa:testa('Attività dipendenti',ibInd,'<button type="button" class="ib" data-atvagg aria-label="Aggiorna">↻</button>'), corpo:(ATV.d?'':'<div class="spin"></div>')+'<div class="btns" style="margin:0 0 6px"><button type="button" class="btn pri" data-aggcal>📅 Aggiungi a calendario</button></div>'+h}; }
+document.addEventListener('click',function(e){ var t=e.target.closest&&e.target.closest('[data-aggcal],[data-attiv],[data-ginc],[data-gril],[data-atvagg]'); if(!t||t.closest('.sheet')) return; e.preventDefault();
+  if(t.dataset.aggcal!==undefined){ foglioCal(t.dataset.aggcal?{pers:t.dataset.aggcal}:{}); return; }
+  if(t.dataset.attiv!==undefined){ apri({t:'att'}); caricaAtv(true); return; }
+  if(t.dataset.ginc){ foglioGestInc(t.dataset.ginc,''); return; }
+  if(t.dataset.gril){ foglioGestRil(t.dataset.gril); return; }
+  if(t.dataset.atvagg!==undefined){ caricaAtv(true); caricaInc(); } });
 })();
